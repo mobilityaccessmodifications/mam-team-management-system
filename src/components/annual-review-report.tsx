@@ -61,6 +61,7 @@ const HEADERS = [
 export default function AnnualReviewReport({ previewPersonId }: { previewPersonId?: string } = {}) {
   const [year, setYear] = useState(currentYear);
   const [includeInactive, setIncludeInactive] = useState(false);
+  const [excludeNotEligible, setExcludeNotEligible] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
   const [query, setQuery] = useState("");
   const [company, setCompany] = useState("");
@@ -99,8 +100,9 @@ export default function AnnualReviewReport({ previewPersonId }: { previewPersonI
       .join(" ").toLocaleLowerCase().includes(search))
       && (!company || row.company === company)
       && (!department || row.department === department)
+      && (!excludeNotEligible || row.status !== "Not Eligible")
       && (!statusFilter || annualReviewReportStatus(row.status) === statusFilter));
-  }, [rows, query, company, department, statusFilter]);
+  }, [rows, query, company, department, excludeNotEligible, statusFilter]);
 
   const summary = summarizeFilteredAnnualReviews(filteredRows);
 
@@ -191,6 +193,7 @@ export default function AnnualReviewReport({ previewPersonId }: { previewPersonI
         </select>
       </label>
       <label className={styles.checkbox}><input type="checkbox" checked={includeInactive} onChange={event => { setIncludeInactive(event.target.checked); setLoading(true); }} /> Include inactive employees</label>
+      <label className={styles.checkbox}><input type="checkbox" checked={excludeNotEligible} onChange={event => setExcludeNotEligible(event.target.checked)} /> Exclude Not Eligible</label>
     </div>
     {loading ? <p role="status">Loading annual review report…</p> : report ? <>
       <p className={styles.caption} role="status">{filteredRows.length} of {rows.length} employees · Review year {year} · As at {dateText(report.asOfDate)}</p>

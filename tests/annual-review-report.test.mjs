@@ -32,6 +32,7 @@ test("the report cards and Completed filter match the search and department sele
     makeRow("Synthetic Two", "Finalised"),
     makeRow("Synthetic Three", "Awaiting Both"),
     makeRow("Synthetic Four", "Awaiting Manager", { department: "Minor" }),
+    makeRow("Synthetic Five", "Not Eligible", { eligible: false }),
   ];
   const harness = hooksHarness(React);
   const Report = loadModule("src/components/annual-review-report.tsx", {
@@ -61,6 +62,17 @@ test("the report cards and Completed filter match the search and department sele
   assert.match(summary(tree), /50%Completion rate2 of 4/);
   tree = filter(tree, "Department", "Major");
   assert.match(summary(tree), /66\.7%Completion rate2 of 3/);
+  assert.match(text(tree), /Synthetic Five/);
+  const toggleExclusion = checked => {
+    const label = nodes(tree).find(node => node.type === "label" && text(node).trim() === "Exclude Not Eligible");
+    nodes(label).find(node => node.type === "input").props.onChange({ target: { checked } });
+    return render();
+  };
+  tree = toggleExclusion(true);
+  assert.doesNotMatch(text(tree), /Synthetic Five/);
+  assert.match(summary(tree), /66\.7%Completion rate2 of 3/);
+  tree = toggleExclusion(false);
+  assert.match(text(tree), /Synthetic Five/);
   tree = filter(tree, "Status", "Completed");
   assert.match(summary(tree), /100%Completion rate2 of 2/);
   assert.equal(nodes(tree).filter(node => node.type === "tbody").flatMap(nodes).filter(node => node.type === "tr").length, 2);
