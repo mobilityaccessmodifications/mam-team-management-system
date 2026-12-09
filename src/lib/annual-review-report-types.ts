@@ -1,5 +1,7 @@
+export type AnnualReviewOverrideStatus = "Not Eligible" | "Completed" | "Directors Review";
+
 export type AnnualReviewStatus =
-  | "Not Eligible"
+  | AnnualReviewOverrideStatus
   | "Not Triggered"
   | "Awaiting Both"
   | "Awaiting Employee"
@@ -54,6 +56,8 @@ export type AnnualReviewReport = {
     awaitingManager: number;
     awaitingFinalisation: number;
     finalised: number;
+    completed: number;
+    directorsReview: number;
   };
 };
 

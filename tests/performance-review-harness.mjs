@@ -37,6 +37,7 @@ export function mount(initial = workspace(), supplied = {}, componentProps = {})
     new Function('require', 'module', 'exports', 'URL', 'document', 'setTimeout', 'clearTimeout', 'window', code)(id => {
       if (id === 'react') return react;
       if (id === '@/app/performance-reviews/actions' || id === '@/lib/performance-review-load') return actions;
+      if (id === '@/app/performance-reviews/report-actions') return { loadAnnualReviewReport: async () => ({ ok: false, message: 'Synthetic report unavailable.' }) };
       if (id === '@/lib/supabase/client') return { createClient: () => ({ auth: { onAuthStateChange(callback) { authListener = callback; return { data: { subscription: { unsubscribe() { authListener = null; } } } }; } } }) };
       if (id === '@/lib/performance-review-rules') return load('src/lib/performance-review-rules.ts');
       if (id === '@/lib/performance-review-document') { const adapter = load('src/lib/performance-review-document.ts'); return { buildPerformanceReviewDownload(doc) { built.push(doc); return adapter.buildPerformanceReviewDownload(doc); } }; }

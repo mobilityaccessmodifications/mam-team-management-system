@@ -63,3 +63,23 @@ test('Admin reviewer projections remain role-scoped and every preview remains re
  assert.deepEqual(r.parseWorkspace(ownData,actorId,'admin',personId),ownData);
  assert.throws(()=>r.parseWorkspace({...ownData,reviews:[row]},actorId,'admin',personId));
 });
+
+test('workspace validation limits manual status visibility and rejects duplicate person-cycle entries', () => {
+  const r = rules();
+  const employee = review().employee;
+  const own = {
+    viewerContext: { actorUserId: actorId, personId: employee.id, role: 'employee', displayName: 'Synthetic employee' },
+    reviews: [],
+    startablePeople: [],
+    statusOverrides: [{ employee, cycle: '2026', status: 'Directors Review' }],
+  };
+  assert.deepEqual(r.parseWorkspace(own, actorId, 'employee', employee.id), own);
+  for (const override of [
+    { ...own.statusOverrides[0], employee: { ...employee, id: managerId } },
+    { ...own.statusOverrides[0], cycle: '20260' },
+    { ...own.statusOverrides[0], status: 'Awaiting Manager' },
+  ]) {
+    assert.throws(() => r.parseWorkspace({ ...own, statusOverrides: [override] }, actorId, 'employee', employee.id));
+  }
+  assert.throws(() => r.parseWorkspace({ ...own, statusOverrides: [...own.statusOverrides, ...own.statusOverrides] }, actorId, 'employee', employee.id));
+});

@@ -14,6 +14,7 @@ const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const source = 'src/components/performance-review-workspace.tsx';
 const actionModule = '@/app/performance-reviews/actions';
 const loadModule = '@/lib/performance-review-load';
+const reportModule = '@/app/performance-reviews/report-actions';
 const boundary = 'tests/browser/performance-review-boundary.mjs';
 const virtualFile = join(ROOT, 'tests/performance-review-virtual-actions.d.ts');
 const contracts = [
@@ -58,7 +59,7 @@ export async function buildPerformanceFixture() {
   for (const name of actionExports) assert.ok(declaredBoundary.includes(`export const ${name} =`), 'Missing explicit offline Action '+name);
   const directory = await mkdtemp(join(scratch, 'performance-review-fixture-'));
   try {
-    const output = await build({ absWorkingDir: ROOT, entryPoints: ['tests/browser/performance-review-fixture.jsx'], bundle: true, platform: 'browser', format: 'esm', target: 'es2022', jsx: 'automatic', outfile: join(directory, 'performance-review.js'), metafile: true, logLevel: 'silent', alias: { [actionModule]: resolve(ROOT, boundary), [loadModule]: resolve(ROOT, boundary), '@/lib/supabase/client': resolve(ROOT, boundary) }, plugins: [{ name: 'native-hub-global-styles', setup(builder) {
+    const output = await build({ absWorkingDir: ROOT, entryPoints: ['tests/browser/performance-review-fixture.jsx'], bundle: true, platform: 'browser', format: 'esm', target: 'es2022', jsx: 'automatic', outfile: join(directory, 'performance-review.js'), metafile: true, logLevel: 'silent', alias: { [actionModule]: resolve(ROOT, boundary), [loadModule]: resolve(ROOT, boundary), [reportModule]: resolve(ROOT, boundary), '@/lib/supabase/client': resolve(ROOT, boundary) }, plugins: [{ name: 'native-hub-global-styles', setup(builder) {
       builder.onLoad({ filter: /[/\\]src[/\\]app[/\\]globals\.css$/ }, async ({ path: file }) => {
         const result = await postcss([tailwindcss({ ...postcssConfig.plugins['@tailwindcss/postcss'], base: ROOT })]).process(await readFile(file, 'utf8'), { from: file, map: false });
         return { contents: result.css, loader: 'css', resolveDir: resolve(file, '..') };

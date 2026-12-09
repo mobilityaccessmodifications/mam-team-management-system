@@ -66,11 +66,26 @@ function orderedReviews(rows: PerformanceReview[]) {
 }
 
 function ownedWorkspace(data: PerformanceWorkspace): PerformanceWorkspace {
-  return { viewerContext: { ...data.viewerContext }, reviews: orderedReviews(data.reviews.map(row => ownedRow(row, data.viewerContext)).filter((row): row is PerformanceReview => row !== null)), startablePeople: ["manager", "admin", "system_admin"].includes(data.viewerContext.role) ? data.startablePeople.filter(person => person.id !== data.viewerContext.personId).map(person => ({ ...person })) : [] };
+  return { viewerContext: { ...data.viewerContext }, reviews: orderedReviews(data.reviews.map(row => ownedRow(row, data.viewerContext)).filter((row): row is PerformanceReview => row !== null)), startablePeople: ["manager", "admin", "system_admin"].includes(data.viewerContext.role) ? data.startablePeople.filter(person => person.id !== data.viewerContext.personId).map(person => ({ ...person })) : [], statusOverrides: data.statusOverrides };
 }
 
 function reviewPeople(data: PerformanceWorkspace | null): PerformanceIdentity[] {
-  return data ? [...new Map([...data.startablePeople, ...data.reviews.map(row => row.employee)].map(person => [person.id, person])).values()] : [];
+  if (!data) return [];
+  const people = [...data.startablePeople, ...data.reviews.map(row => row.employee), ...(data.statusOverrides ?? []).map(row => row.employee)];
+  return [...new Map(people.map(person => [person.id, person])).values()];
+}
+
+function reviewCyclesFor(data: PerformanceWorkspace | null, personId: string) {
+  return [
+    ...(data?.reviews.filter(row => row.employee.id === personId).map(row => row.cycle) ?? []),
+    ...(data?.statusOverrides?.filter(row => row.employee.id === personId).map(row => row.cycle) ?? []),
+  ].sort((a, b) => b.localeCompare(a));
+}
+
+function reviewCycleFor(data: PerformanceWorkspace, personId: string, requestedCycle: string) {
+  if (data.startablePeople.some(person => person.id === personId)) return requestedCycle;
+  const cycles = reviewCyclesFor(data, personId);
+  return cycles.includes(requestedCycle) ? requestedCycle : cycles[0] ?? requestedCycle;
 }
 
 function reviewStatus(row: PerformanceReview | undefined) {
@@ -158,6 +173,8 @@ export default function PerformanceReviewWorkspace({ previewPersonId }: { previe
   const reportRows = statusReport?.scope === reportScope ? statusReport.rows : [];
   const reportByPerson = new Map(reportRows.map(row => [row.employeeId, row]));
   const statusFor = (personId: string) => {
+    const override = workspace?.statusOverrides?.find(row => row.employee.id === personId && row.cycle === statusCycle);
+    if (override) return override.status;
     const currentReview = workspace?.reviews.find(row => row.employee.id === personId && row.cycle === statusCycle);
     if (currentReview) return reviewStatus(currentReview);
     return reportByPerson.get(personId)?.status ?? "Not Triggered";
@@ -168,7 +185,7 @@ export default function PerformanceReviewWorkspace({ previewPersonId }: { previe
   const filteredPeople = people.filter(person => [person.name, person.jobTitle, person.team, person.company].join(" ").toLocaleLowerCase().includes(search));
   const startPerson = people.find(person => person.id === startDraft.employeePersonId);
   const creating = !selected && !!startPerson && !!workspace?.startablePeople.some(person => person.id === startPerson.id);
-  const cycles = [...new Set([...(workspace?.startablePeople.some(person => person.id === startDraft.employeePersonId) ? [String(startYear - 1), String(startYear), String(startYear + 1)] : []), ...(workspace?.reviews.filter(row => row.employee.id === startDraft.employeePersonId).map(row => row.cycle) ?? [])])].sort((a, b) => b.localeCompare(a));
+  const cycles = [...new Set([...(workspace?.startablePeople.some(person => person.id === startDraft.employeePersonId) ? [String(startYear - 1), String(startYear), String(startYear + 1)] : []), ...reviewCyclesFor(workspace, startDraft.employeePersonId)])].sort((a, b) => b.localeCompare(a));
   const track = useCallback((next: PendingOperation | null) => { if (next) conflict.current = null; operationRef.current = next; setOperation(next); }, []);
   const advance = useCallback(() => {
     if (operationRef.current?.phase === "pending") track({ ...operationRef.current, phase: "uncertain" });
@@ -219,10 +236,10 @@ export default function PerformanceReviewWorkspace({ previewPersonId }: { previe
     const preferred = preferredId ? data.reviews.find(item => item.id === preferredId) : null;
     if (preferredId && !preferred) { clearPrivate(""); viewer.current = data.viewerContext; currentReviews.current = data.reviews; setWorkspace(data); return; }
     const currentChoice = changed ? null : reviewChoice.current;
-    const person = preferred?.employee ?? reviewPeople(data).find(item => item.id === currentChoice?.employeePersonId) ?? data.reviews.find(row => row.audience !== "employee" && row.cycle === draft.cycle)?.employee ?? data.startablePeople[0] ?? data.reviews[0]?.employee;
-    let cycle = preferred?.cycle ?? currentChoice?.cycle ?? draft.cycle;
-    let row = person ? data.reviews.find(item => item.employee.id === person.id && item.cycle === cycle) : undefined;
-    if (!row && person && !data.startablePeople.some(item => item.id === person.id)) { row = data.reviews.find(item => item.employee.id === person.id); cycle = row?.cycle ?? cycle; }
+    const person = preferred?.employee ?? reviewPeople(data).find(item => item.id === currentChoice?.employeePersonId) ?? data.reviews.find(row => row.audience !== "employee" && row.cycle === draft.cycle)?.employee ?? data.startablePeople[0] ?? data.reviews[0]?.employee ?? data.statusOverrides?.[0]?.employee;
+    const requestedCycle = preferred?.cycle ?? currentChoice?.cycle ?? draft.cycle;
+    const cycle = person ? reviewCycleFor(data, person.id, requestedCycle) : requestedCycle;
+    const row = person ? data.reviews.find(item => item.employee.id === person.id && item.cycle === cycle) : undefined;
     reviewChoice.current = person ? { employeePersonId: person.id, cycle } : null;
     setStartDraft(current => ({ employeePersonId: person?.id ?? "", cycle, dueDate: currentChoice && !changed ? current.dueDate : draft.dueDate }));
     if (operationRef.current?.reviewId === null && currentChoice?.employeePersonId === person?.id) return;
@@ -590,8 +607,8 @@ export default function PerformanceReviewWorkspace({ previewPersonId }: { previe
         if (dirty.current && !await flush.current()) return;
         if (epoch.current !== ticket || busyRef.current || operationRef.current) return;
         const draft = newReviewDraft(), selectedCycle = startDraft.cycle || draft.cycle;
-        const row = currentReviews.current.find(item => item.employee.id === person.id && item.cycle === selectedCycle) ?? (!workspace.startablePeople.some(item => item.id === person.id) ? currentReviews.current.find(item => item.employee.id === person.id) : undefined);
-        const cycle = row?.cycle ?? selectedCycle;
+        const cycle = reviewCycleFor(workspace, person.id, selectedCycle);
+        const row = currentReviews.current.find(item => item.employee.id === person.id && item.cycle === cycle);
         reviewChoice.current = { employeePersonId: person.id, cycle };
         choose(row ?? null); setStartYear(Number(draft.cycle)); setStartDraft(current => ({ employeePersonId: person.id, cycle, dueDate: current.dueDate || draft.dueDate }));
       }}>
