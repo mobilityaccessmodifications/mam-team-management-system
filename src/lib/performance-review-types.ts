@@ -1,3 +1,5 @@
+import type { AnnualReviewOverrideStatus } from "@/lib/annual-review-report-types";
+
 export type PerformanceRole = "employee" | "manager" | "account" | "admin" | "system_admin";
 export type PerformanceAudience = "employee" | "manager" | "admin";
 export type PerformanceCompany = "MAM" | "Equipsy";
@@ -93,6 +95,12 @@ export type PerformanceHrReview = PerformanceSelfFields & PerformanceManagerFiel
 
 export type PerformanceReview = PerformanceSelfReview | PerformanceManagerReview | PerformanceHrReview;
 
+export type PerformanceReviewStatusOverride = {
+  employee: PerformanceIdentity;
+  cycle: string;
+  status: AnnualReviewOverrideStatus;
+};
+
 export type PerformanceWorkspace = {
   viewerContext: {
     actorUserId: string;
@@ -102,6 +110,7 @@ export type PerformanceWorkspace = {
   };
   reviews: PerformanceReview[];
   startablePeople: PerformanceIdentity[];
+  statusOverrides?: PerformanceReviewStatusOverride[];
 };
 
 export type PerformanceFailureCode =

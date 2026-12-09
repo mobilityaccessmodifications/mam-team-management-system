@@ -150,17 +150,21 @@ export function parseReview(value: unknown, readOnly = false): PerformanceReview
   return structuredClone(audience === "employee" ? v : { ...v, goals: hasGoals ? v.goals : [] }) as PerformanceReview;
 }
 export function parseWorkspace(value: unknown, actorUserId: string, role: string, personId: string | null, readOnly: boolean | "manager_delegate" = false): PerformanceWorkspace {
-  const v = closed(value, ["viewerContext", "reviews", "startablePeople"]);
+  const keys = ["viewerContext", "reviews", "startablePeople"];
+  if (value && typeof value === "object" && Object.hasOwn(value, "statusOverrides")) keys.push("statusOverrides");
+  const v = closed(value, keys);
   const viewer = closed(v.viewerContext, ["actorUserId", "personId", "role", "displayName"]);
   if (viewer.actorUserId !== actorUserId || viewer.role !== role || viewer.personId !== personId) invalid();
   text(viewer.displayName);
   if (!Array.isArray(v.reviews) || !Array.isArray(v.startablePeople) || (!["manager", "admin", "system_admin"].includes(role) && v.startablePeople.length)) invalid();
   if (readOnly === "manager_delegate" && role !== "manager") invalid();
   const ids = new Set();
+  const reviewCycles = new Set<string>();
   for (const raw of v.reviews) {
     const audience = raw && typeof raw === "object" ? Object.getOwnPropertyDescriptor(raw, "audience")?.value : undefined;
     const review = parseReview(raw, readOnly === "manager_delegate" ? audience !== "manager" : readOnly);
     if (ids.has(review.id)) invalid(); ids.add(review.id);
+    reviewCycles.add(`${review.employee.id}:${review.cycle}`);
     if (review.employee.id === personId) { if (review.audience !== "employee") invalid(); }
     else if (role === "admin" || role === "system_admin") { if (review.audience !== "admin") invalid(); }
     else if (role !== "manager" || review.audience !== "manager" || review.manager.id !== personId) invalid();
@@ -170,6 +174,22 @@ export function parseWorkspace(value: unknown, actorUserId: string, role: string
     identity(person);
     if (people.has(person.id) || person.id === personId) invalid();
     people.add(person.id);
+  }
+  if (keys.includes("statusOverrides")) {
+    if (!Array.isArray(v.statusOverrides)) invalid();
+    const seen = new Set<string>();
+    for (const raw of v.statusOverrides) {
+      const override = closed(raw, ["employee", "cycle", "status"]);
+      identity(override.employee);
+      const { id } = override.employee as PerformanceWorkspace["startablePeople"][number];
+      const { cycle, status } = override;
+      if (typeof cycle !== "string" || !/^(20[0-9]{2}|2100)$/.test(cycle)
+        || (status !== "Not Eligible" && status !== "Completed" && status !== "Directors Review")) invalid();
+      const key = `${id}:${cycle}`;
+      if (seen.has(key) || !(id === personId || role === "admin" || role === "system_admin"
+        || people.has(id) || reviewCycles.has(key))) invalid();
+      seen.add(key);
+    }
   }
   return structuredClone(v) as PerformanceWorkspace;
 }

@@ -864,3 +864,33 @@ test('session retirement after assessment save prevents the following HR submiss
   assert.equal(h.calls.filter(c => c.name === 'mutatePerformanceReview').length, 1);
   assert.ok(!h.text.includes('Private')); assert.ok(!JSON.stringify(h.hooks).includes('Private late evidence')); h.unmount();
 });
+
+test('annual status overrides take precedence in the employee list and overview for their own cycle', async () => {
+  const data = workspace('employee');
+  const employee = data.reviews[0].employee;
+  data.statusOverrides = [
+    { employee, cycle: '2026', status: 'Not Eligible' },
+    { employee, cycle: '2025', status: 'Completed' },
+  ];
+  const h = mount(data); await h.settle();
+  const badges = () => h.all.filter(node => node.props.className === 'reviewStatus').map(node => node.props.children);
+  h.change('start-cycle', '2026'); await h.settle();
+  assert.deepEqual(badges(), ['Not Eligible', 'Not Eligible']);
+  assert.ok(!h.text.includes('Awaiting Both'));
+  assert.equal(h.field('self-0').props.value, data.reviews[0].selfAnswers[0]);
+  h.change('start-cycle', '2025'); await h.settle();
+  assert.deepEqual(badges(), ['Completed', 'Completed']);
+  assert.ok(!h.text.includes('Due 2026'));
+  h.unmount();
+});
+
+test('an override can appear in the individual overview without a digital review', async () => {
+  const data = workspace('employee');
+  data.statusOverrides = [{ employee: data.reviews[0].employee, cycle: '2026', status: 'Directors Review' }];
+  data.reviews = [];
+  const h = mount(data); await h.settle();
+  assert.ok(h.text.includes('Directors Review'));
+  assert.ok(!h.text.includes('Not Triggered'));
+  assert.ok(!h.text.includes('Start review'));
+  h.unmount();
+});

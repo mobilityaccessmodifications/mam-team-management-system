@@ -80,6 +80,8 @@ async function readReport(year: string, includeInactive: boolean, previewPersonI
       awaitingManager: rows.filter(row => row.status === "Awaiting Manager").length,
       awaitingFinalisation: rows.filter(row => row.status === "Awaiting Finalisation").length,
       finalised: rows.filter(row => row.status === "Finalised").length,
+      completed: rows.filter(row => row.status === "Completed").length,
+      directorsReview: rows.filter(row => row.status === "Directors Review").length,
     },
   };
 }

@@ -107,4 +107,45 @@ select pg_temp.performance_admin_assert((select private.performance_review_notif
   'effective standalone P0 without eligible Manager has no Careers notification fallback');
 select pg_temp.performance_admin_assert(not has_function_privilege('authenticated','private.performance_review_admin_candidate(uuid,uuid)','EXECUTE')
   and not has_table_privilege('authenticated','private.performance_reviews','SELECT'),'effective Admin feature does not expose private SQL objects');
+-- Test manual classifications against both triggered and untriggered reviews.
+insert into private.annual_review_status_overrides(employee_person_id, cycle, status)
+values
+  ('bd100000-0000-4000-8000-000000000001', '2038', 'Completed'),
+  ('bd100000-0000-4000-8000-000000000002', '2038', 'Not Eligible'),
+  ('bd100000-0000-4000-8000-000000000006', '2038', 'Directors Review');
+
+select pg_temp.performance_admin_assert(
+  not has_table_privilege('authenticated', 'private.annual_review_status_overrides', 'SELECT,INSERT,UPDATE,DELETE')
+  and not has_function_privilege('authenticated', 'private.annual_review_workspace_status_overrides(uuid,text,jsonb,jsonb)', 'EXECUTE'),
+  'manual status storage and workspace helper remain private');
+
+set local role authenticated;
+do $$
+declare report jsonb; projected jsonb;
+begin
+  perform pg_temp.performance_admin_actor(4);
+  report := public.get_annual_review_report('2038', false);
+  perform pg_temp.performance_admin_assert(
+    report->'summary' @> '{"completed":1,"notEligible":1,"directorsReview":1,"finalised":0}',
+    'report counts each status once and excludes the completed override from finalised');
+  perform pg_temp.performance_admin_assert(report->'rows' @> '[
+    {"status":"Completed","reviewTriggered":true,"employeeCompleted":true,"managerCompleted":true},
+    {"status":"Not Eligible","reviewTriggered":true,"eligible":false,"employeeCompletedAt":null,"managerCompletedAt":null},
+    {"status":"Directors Review","reviewTriggered":false,"reviewId":null}
+  ]', 'report keeps original review and submission facts alongside the primary status');
+  perform pg_temp.performance_admin_assert(
+    public.get_annual_review_report('2037', false)->'summary' @> '{"completed":0,"notEligible":0,"directorsReview":0}',
+    'other review years do not inherit manual status');
+  projected := public.performance_review_workspace()->'statusOverrides';
+  perform pg_temp.performance_admin_assert(jsonb_array_length(projected) = 3, 'admin workspace includes all classifications');
+  projected := public.performance_review_workspace_for_delegate('bd100000-0000-4000-8000-000000000001')->'statusOverrides';
+  perform pg_temp.performance_admin_assert(jsonb_array_length(projected) = 2
+    and projected @> '[{"status":"Not Eligible"},{"status":"Completed"}]',
+    'delegated workspace includes self and team classifications with no foreign team data');
+
+  perform pg_temp.performance_admin_actor(2);
+  projected := public.performance_review_workspace()->'statusOverrides';
+  perform pg_temp.performance_admin_assert(jsonb_array_length(projected) = 1 and projected @> '[{"status":"Not Eligible"}]',
+    'employees see only their own classifications');
+end $$;
 rollback;

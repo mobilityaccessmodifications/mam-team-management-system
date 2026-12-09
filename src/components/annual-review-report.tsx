@@ -8,7 +8,7 @@ import styles from "./annual-review-report.module.css";
 
 const STATUS_OPTIONS: AnnualReviewStatus[] = [
   "Not Eligible", "Not Triggered", "Awaiting Both", "Awaiting Employee",
-  "Awaiting Manager", "Awaiting Finalisation", "Finalised",
+  "Awaiting Manager", "Awaiting Finalisation", "Finalised", "Completed", "Directors Review",
 ];
 
 function currentYear() {
@@ -87,7 +87,7 @@ export default function AnnualReviewReport({ previewPersonId }: { previewPersonI
     return () => { active = false; };
   }, [year, includeInactive, refreshKey, previewPersonId]);
 
-  const rows = report?.reviewYear === year && report.includesInactive === includeInactive ? report.rows : [];
+  const rows = useMemo(() => report?.reviewYear === year && report.includesInactive === includeInactive ? report.rows : [], [report, year, includeInactive]);
   const companies = useMemo(() => [...new Set(rows.map(row => row.company).filter(Boolean))].sort(), [rows]);
   const departments = useMemo(() => [...new Set(rows.filter(row => !company || row.company === company).map(row => row.department).filter(Boolean))].sort(), [rows, company]);
   const filteredRows = useMemo(() => {
@@ -151,7 +151,10 @@ export default function AnnualReviewReport({ previewPersonId }: { previewPersonI
         ["Not triggered", report.summary.notTriggered],
         ["Employee complete", report.summary.employeeCompleted],
         ["Manager complete", report.summary.managerCompleted],
+        ["Not Eligible", report.summary.notEligible],
         ["Finalised", report.summary.finalised],
+        ["Completed", report.summary.completed ?? 0],
+        ["Directors Review", report.summary.directorsReview ?? 0],
       ].map(([label, count]) => <div className={styles.metric} key={String(label)}>
         <strong>{count}</strong><span>{label}</span>
       </div>)}
@@ -205,7 +208,7 @@ export default function AnnualReviewReport({ previewPersonId }: { previewPersonI
         </table>
       </div>
       {filteredRows.length === 0 ? <p className={styles.caption}>No employees match the selected filters.</p> : null}
-      <p className={styles.caption}>Not Eligible means the employee has under 12 months of recorded service and no triggered review. Missing start dates remain Not Triggered until eligibility can be confirmed. Exports include the currently filtered employees.</p>
+      <p className={styles.caption}>Manually assigned statuses take precedence for their review year. Submission columns show recorded activity. Exports include the currently filtered employees.</p>
     </> : null}
   </section>;
 }

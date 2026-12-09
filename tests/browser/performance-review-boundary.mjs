@@ -15,3 +15,6 @@ export const createClient = () => ({ auth: { onAuthStateChange(callback) {
   queueMicrotask(() => { if (fixture.authListeners.has(callback)) callback('INITIAL_SESSION', { user: { id: fixture.workspace.viewerContext.actorUserId } }); });
   return { data: { subscription: { unsubscribe() { fixture.authListeners.delete(callback); } } } };
 } } });
+
+export const loadAnnualReviewReport = async () => ({ ok: false, message: 'Synthetic report unavailable.' });
+export const exportAnnualReviewExcel = async () => ({ ok: false, message: 'Synthetic export unavailable.' });
