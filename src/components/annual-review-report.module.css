@@ -20,13 +20,15 @@
 .checkbox input { width: 16px; height: 16px; flex: none; accent-color: var(--mam-orange-strong); }
 .caption { margin: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
 .tableScroll { overflow: auto; max-width: 100%; max-height: 620px; border: 1px solid var(--surface-border); border-radius: var(--radius-md); }
-.table { width: 100%; min-width: 1360px; border-collapse: collapse; text-align: left; font-size: 12px; }
-.table th, .table td { padding: 11px 10px; vertical-align: middle; border-bottom: 1px solid var(--surface-border); white-space: nowrap; }
+.table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; font-size: 12px; }
+.table th, .table td { padding: 9px 7px; vertical-align: middle; border-bottom: 1px solid var(--surface-border); overflow-wrap: anywhere; }
 .table thead th { position: sticky; top: 0; z-index: 1; color: var(--text-secondary); background: var(--surface-muted); font-weight: 650; }
+.table thead th:is(:first-child, :nth-child(5), :last-child) { width: 11%; }
+.table thead th:is(:nth-child(3), :nth-child(6)) { width: 7%; }
 .table tbody tr:hover { background: var(--surface-warm); }
 .table tbody th { font-weight: 600; color: var(--text-primary); }
 .table tbody th small { display: block; margin-top: 3px; color: var(--text-secondary); }
 .status { display: inline-block; padding: 5px 9px; border-radius: 999px; font-weight: 600; background: var(--surface-muted); color: var(--text-primary); }
 .error { margin: 0; color: var(--danger-strong); font-size: 13px; }
-@media (max-width: 1000px) { .metrics { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 1000px) { .metrics { grid-template-columns: repeat(3,minmax(0,1fr)); } .table { min-width: 760px; } }
 @media (max-width: 520px) { .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } .filters label { flex-basis: 100%; } .actions { width: 100%; } }

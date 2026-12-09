@@ -110,7 +110,7 @@ select pg_temp.performance_admin_assert(not has_function_privilege('authenticate
 -- Test manual classifications against both triggered and untriggered reviews.
 insert into private.annual_review_status_overrides(employee_person_id, cycle, status)
 values
-  ('bd100000-0000-4000-8000-000000000001', '2038', 'Completed'),
+  ('bd100000-0000-4000-8000-000000000001', '2038', 'Finalised'),
   ('bd100000-0000-4000-8000-000000000002', '2038', 'Not Eligible'),
   ('bd100000-0000-4000-8000-000000000006', '2038', 'Directors Review');
 
@@ -126,10 +126,10 @@ begin
   perform pg_temp.performance_admin_actor(4);
   report := public.get_annual_review_report('2038', false);
   perform pg_temp.performance_admin_assert(
-    report->'summary' @> '{"completed":1,"notEligible":1,"directorsReview":1,"finalised":0}',
-    'report counts each status once and excludes the completed override from finalised');
+    report->'summary' @> '{"completed":0,"notEligible":1,"directorsReview":1,"finalised":1}',
+    'report counts manual and digital finalisation under the same status');
   perform pg_temp.performance_admin_assert(report->'rows' @> '[
-    {"status":"Completed","reviewTriggered":true,"employeeCompleted":true,"managerCompleted":true},
+    {"status":"Finalised","reviewTriggered":true,"employeeCompleted":true,"managerCompleted":true},
     {"status":"Not Eligible","reviewTriggered":true,"eligible":false,"employeeCompletedAt":null,"managerCompletedAt":null},
     {"status":"Directors Review","reviewTriggered":false,"reviewId":null}
   ]', 'report keeps original review and submission facts alongside the primary status');
@@ -140,7 +140,7 @@ begin
   perform pg_temp.performance_admin_assert(jsonb_array_length(projected) = 3, 'admin workspace includes all classifications');
   projected := public.performance_review_workspace_for_delegate('bd100000-0000-4000-8000-000000000001')->'statusOverrides';
   perform pg_temp.performance_admin_assert(jsonb_array_length(projected) = 2
-    and projected @> '[{"status":"Not Eligible"},{"status":"Completed"}]',
+    and projected @> '[{"status":"Not Eligible"},{"status":"Finalised"}]',
     'delegated workspace includes self and team classifications with no foreign team data');
 
   perform pg_temp.performance_admin_actor(2);

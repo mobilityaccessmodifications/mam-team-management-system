@@ -1,13 +1,13 @@
 import type { AnnualReviewReportRow, AnnualReviewStatus } from "@/lib/annual-review-report-types";
 
-export function annualReviewReportStatus(status: AnnualReviewStatus) {
-  return status === "Finalised" ? "Completed" : status;
+export function annualReviewStatusLabel(status: AnnualReviewStatus) {
+  return status === "Completed" ? "Finalised" : status;
 }
 
 export function summarizeFilteredAnnualReviews(rows: readonly AnnualReviewReportRow[]) {
   const applicable = rows.filter(row => row.status !== "Not Eligible" && (row.eligible === true || row.reviewTriggered));
   const triggered = applicable.filter(row => row.reviewTriggered).length;
-  const completed = applicable.filter(row => annualReviewReportStatus(row.status) === "Completed").length;
+  const completed = applicable.filter(row => annualReviewStatusLabel(row.status) === "Finalised").length;
   return {
     applicable: applicable.length,
     triggered,

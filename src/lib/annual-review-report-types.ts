@@ -1,4 +1,4 @@
-export type AnnualReviewOverrideStatus = "Not Eligible" | "Completed" | "Directors Review";
+export type AnnualReviewOverrideStatus = "Not Eligible" | "Finalised" | "Directors Review" | "Completed";
 
 export type AnnualReviewStatus =
   | AnnualReviewOverrideStatus
@@ -6,8 +6,7 @@ export type AnnualReviewStatus =
   | "Awaiting Both"
   | "Awaiting Employee"
   | "Awaiting Manager"
-  | "Awaiting Finalisation"
-  | "Finalised";
+  | "Awaiting Finalisation";
 
 export type AnnualReviewReportRow = {
   employeeId: string;

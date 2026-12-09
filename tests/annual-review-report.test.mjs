@@ -26,7 +26,7 @@ test("completion combines both completion statuses and excludes Not Eligible eve
   assert.equal(summarizeFilteredAnnualReviews(rows.slice(4)).completionRate, null);
 });
 
-test("the report cards and Completed filter match the search and department selection", async () => {
+test("the report cards and Finalised filter match the search and department selection", async () => {
   const rows = [
     makeRow("Synthetic One", "Completed"),
     makeRow("Synthetic Two", "Finalised"),
@@ -59,6 +59,10 @@ test("the report cards and Completed filter match the search and department sele
   render();
   await flush();
   let tree = render();
+  const headers = nodes(tree).filter(node => node.type === "th" && node.props.scope === "col").map(text);
+  assert.ok(headers.includes("Date triggered"));
+  assert.ok(!headers.includes("Triggered by"));
+  assert.equal(headers.length, 12);
   assert.match(summary(tree), /50%Completion rate2 of 4/);
   tree = filter(tree, "Department", "Major");
   assert.match(summary(tree), /66\.7%Completion rate2 of 3/);
@@ -73,10 +77,10 @@ test("the report cards and Completed filter match the search and department sele
   assert.match(summary(tree), /66\.7%Completion rate2 of 3/);
   tree = toggleExclusion(false);
   assert.match(text(tree), /Synthetic Five/);
-  tree = filter(tree, "Status", "Completed");
+  tree = filter(tree, "Status", "Finalised");
   assert.match(summary(tree), /100%Completion rate2 of 2/);
   assert.equal(nodes(tree).filter(node => node.type === "tbody").flatMap(nodes).filter(node => node.type === "tr").length, 2);
-  assert.doesNotMatch(summary(tree), /Employees|Not Eligible|Finalised/);
+  assert.doesNotMatch(summary(tree), /Employees|Not Eligible|Completed/);
   tree = filter(tree, "Search", "three");
   assert.match(summary(tree), /No eligible or triggered reviews/);
 });

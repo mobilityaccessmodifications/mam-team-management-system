@@ -184,7 +184,7 @@ export function parseWorkspace(value: unknown, actorUserId: string, role: string
       const { id } = override.employee as PerformanceWorkspace["startablePeople"][number];
       const { cycle, status } = override;
       if (typeof cycle !== "string" || !/^(20[0-9]{2}|2100)$/.test(cycle)
-        || (status !== "Not Eligible" && status !== "Completed" && status !== "Directors Review")) invalid();
+        || (status !== "Not Eligible" && status !== "Finalised" && status !== "Directors Review" && status !== "Completed")) invalid();
       const key = `${id}:${cycle}`;
       if (seen.has(key) || !(id === personId || role === "admin" || role === "system_admin"
         || people.has(id) || reviewCycles.has(key))) invalid();
