@@ -1,6 +1,7 @@
 "use server";
 
 import { requirePerformanceReviewActor, requirePerformanceReviewManagerDelegate, PerformanceReviewAccessError } from "@/lib/performance-review-auth";
+import { annualReviewReportStatus } from "@/lib/annual-review-report";
 import { buildXlsxWorkbook } from "@/lib/xlsx-export";
 import type { AnnualReviewExcelResult, AnnualReviewReport, AnnualReviewReportResult, AnnualReviewReportRow } from "@/lib/annual-review-report-types";
 
@@ -110,7 +111,7 @@ function excelRow(row: AnnualReviewReportRow) {
     excelValue(row.reviewTriggered), row.triggeredBy ?? "", row.triggeredDate ?? "",
     excelValue(row.employeeCompleted), row.employeeCompletionDate ?? "",
     excelValue(row.managerCompleted), row.managerCompletionDate ?? "",
-    row.dueDate ?? "", row.status, row.employeeActive ? "Active" : "Inactive",
+    row.dueDate ?? "", annualReviewReportStatus(row.status), row.employeeActive ? "Active" : "Inactive",
   ];
 }
 

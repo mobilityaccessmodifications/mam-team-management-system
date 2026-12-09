@@ -3,13 +3,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { Download, RefreshCw, Search } from "lucide-react";
 import { exportAnnualReviewExcel, loadAnnualReviewReport } from "@/app/performance-reviews/report-actions";
+import { annualReviewReportStatus, summarizeFilteredAnnualReviews } from "@/lib/annual-review-report";
 import type { AnnualReviewReport as Report, AnnualReviewReportRow, AnnualReviewStatus } from "@/lib/annual-review-report-types";
 import styles from "./annual-review-report.module.css";
 
 const STATUS_OPTIONS: AnnualReviewStatus[] = [
   "Not Eligible", "Not Triggered", "Awaiting Both", "Awaiting Employee",
-  "Awaiting Manager", "Awaiting Finalisation", "Finalised", "Completed", "Directors Review",
+  "Awaiting Manager", "Awaiting Finalisation", "Completed", "Directors Review",
 ];
+
+const percent = new Intl.NumberFormat("en-AU", { style: "percent", maximumFractionDigits: 1 });
 
 function currentYear() {
   return new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Melbourne", year: "numeric" }).format(new Date());
@@ -43,7 +46,7 @@ function reportCells(row: AnnualReviewReportRow): (string | number | boolean | n
     row.reviewYear, row.eligible === null ? "Unknown" : row.eligible,
     row.reviewTriggered, row.triggeredBy, row.triggeredDate,
     row.employeeCompleted, row.employeeCompletionDate, row.managerCompleted,
-    row.managerCompletionDate, row.dueDate, row.status,
+    row.managerCompletionDate, row.dueDate, annualReviewReportStatus(row.status),
     row.employeeActive ? "Active" : "Inactive",
   ];
 }
@@ -96,8 +99,10 @@ export default function AnnualReviewReport({ previewPersonId }: { previewPersonI
       .join(" ").toLocaleLowerCase().includes(search))
       && (!company || row.company === company)
       && (!department || row.department === department)
-      && (!statusFilter || row.status === statusFilter));
+      && (!statusFilter || annualReviewReportStatus(row.status) === statusFilter));
   }, [rows, query, company, department, statusFilter]);
+
+  const summary = summarizeFilteredAnnualReviews(filteredRows);
 
   function refresh() {
     setLoading(true);
@@ -145,16 +150,18 @@ export default function AnnualReviewReport({ previewPersonId }: { previewPersonI
     </div>
     {message ? <p className={styles.error} role="alert">{message}</p> : null}
     {report && !loading ? <div className={styles.metrics} aria-label="Annual review report summary">
+      <div className={styles.metric}>
+        <strong>{summary.completionRate === null ? "—" : percent.format(summary.completionRate)}</strong>
+        <span>Completion rate</span>
+        <span>{summary.applicable ? `${summary.completed} of ${summary.applicable} eligible or triggered` : "No eligible or triggered reviews"}</span>
+      </div>
       {[
-        ["Employees", report.summary.totalEmployees],
-        ["Triggered", report.summary.triggered],
-        ["Not triggered", report.summary.notTriggered],
-        ["Employee complete", report.summary.employeeCompleted],
-        ["Manager complete", report.summary.managerCompleted],
-        ["Not Eligible", report.summary.notEligible],
-        ["Finalised", report.summary.finalised],
-        ["Completed", report.summary.completed ?? 0],
-        ["Directors Review", report.summary.directorsReview ?? 0],
+        ["Completed", summary.completed],
+        ["Triggered", summary.triggered],
+        ["Not triggered", summary.notTriggered],
+        ["Employee complete", summary.employeeCompleted],
+        ["Manager complete", summary.managerCompleted],
+        ["Directors Review", summary.directorsReview],
       ].map(([label, count]) => <div className={styles.metric} key={String(label)}>
         <strong>{count}</strong><span>{label}</span>
       </div>)}
@@ -203,12 +210,12 @@ export default function AnnualReviewReport({ previewPersonId }: { previewPersonI
             <td>{dateText(row.triggeredDate)}</td><td>{row.employeeCompleted ? "Yes" : "No"}</td>
             <td>{dateText(row.employeeCompletionDate)}</td><td>{row.managerCompleted ? "Yes" : "No"}</td>
             <td>{dateText(row.managerCompletionDate)}</td>
-            <td><span className={styles.status}>{row.status}</span></td>
+            <td><span className={styles.status}>{annualReviewReportStatus(row.status)}</span></td>
           </tr>)}</tbody>
         </table>
       </div>
       {filteredRows.length === 0 ? <p className={styles.caption}>No employees match the selected filters.</p> : null}
-      <p className={styles.caption}>Manually assigned statuses take precedence for their review year. Submission columns show recorded activity. Exports include the currently filtered employees.</p>
+      <p className={styles.caption}>The summary follows the filters. Completion counts eligible or triggered reviews, excluding anyone marked Not Eligible. Finalised and manually completed reviews both count as Completed. Exports include the currently filtered employees.</p>
     </> : null}
   </section>;
 }
