@@ -870,7 +870,7 @@ test('annual status overrides take precedence in the employee list and overview 
   const employee = data.reviews[0].employee;
   data.statusOverrides = [
     { employee, cycle: '2026', status: 'Not Eligible' },
-    { employee, cycle: '2025', status: 'Completed' },
+    { employee, cycle: '2025', status: 'Finalised' },
   ];
   const h = mount(data); await h.settle();
   const badges = () => h.all.filter(node => node.props.className === 'reviewStatus').map(node => node.props.children);
@@ -879,7 +879,7 @@ test('annual status overrides take precedence in the employee list and overview 
   assert.ok(!h.text.includes('Awaiting Both'));
   assert.equal(h.field('self-0').props.value, data.reviews[0].selfAnswers[0]);
   h.change('start-cycle', '2025'); await h.settle();
-  assert.deepEqual(badges(), ['Completed', 'Completed']);
+  assert.deepEqual(badges(), ['Finalised', 'Finalised']);
   assert.ok(!h.text.includes('Due 2026'));
   h.unmount();
 });

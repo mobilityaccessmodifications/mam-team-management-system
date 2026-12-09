@@ -7,6 +7,7 @@ import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { mutatePerformanceReview, startPerformanceReview, getPerformanceReviewDocument, reconcilePerformanceReviewOperation } from "@/app/performance-reviews/actions";
 import { loadPerformanceReviews, loadPerformanceReviewMeetingInvitationStatus } from "@/lib/performance-review-load";
 import { loadAnnualReviewReport } from "@/app/performance-reviews/report-actions";
+import { annualReviewStatusLabel } from "@/lib/annual-review-report";
 import type { AnnualReviewReportRow } from "@/lib/annual-review-report-types";
 import { buildPerformanceReviewDownload } from "@/lib/performance-review-document";
 import { createClient } from "@/lib/supabase/client";
@@ -174,7 +175,7 @@ export default function PerformanceReviewWorkspace({ previewPersonId }: { previe
   const reportByPerson = new Map(reportRows.map(row => [row.employeeId, row]));
   const statusFor = (personId: string) => {
     const override = workspace?.statusOverrides?.find(row => row.employee.id === personId && row.cycle === statusCycle);
-    if (override) return override.status;
+    if (override) return annualReviewStatusLabel(override.status);
     const currentReview = workspace?.reviews.find(row => row.employee.id === personId && row.cycle === statusCycle);
     if (currentReview) return reviewStatus(currentReview);
     return reportByPerson.get(personId)?.status ?? "Not Triggered";
