@@ -197,27 +197,29 @@ export function ApprovalLeaveBalances({ workspace, personId, requestId }: {
   workspace?: LeavePriorityWorkspace; personId?: string; requestId: string; busy: boolean; onSaved: () => Promise<void>;
 }) {
   const person = workspace?.people.find((p) => p.personId === personId);
-  if (person && !person.paidLeave) return <p>Unpaid leave only</p>;
   const request = workspace?.requests.find((r) => r.id === requestId);
+  const unpaidOnly = person?.paidLeave === false;
   const coverage = approvalBalanceCoverage(person, "Annual leave", request?.requiredHours ?? null, request);
   const annualBreakdown = person && Object.hasOwn(person, "annualApprovedHours") && Object.hasOwn(person, "annualAvailableHours");
   const sickBreakdown = person && Object.hasOwn(person, "sickApprovedHours") && Object.hasOwn(person, "sickAvailableHours");
   return <section className={styles.approvalBalances} aria-label="Employee leave balances">
     <strong>Leave balances</strong>
-    <div className={styles.balanceCards}>
-      {annualBreakdown
-        ? <ApprovalBalanceCard label="Annual leave" accruedHours={person.canViewBalance ? person.annualEarnedHours : null} currentHours={person.canViewBalance ? person.annualPayrollHours : null} approvedHours={person.canViewBalance ? person.annualApprovedHours : null} retainedHours={person.canViewBalance ? person.annualRetainedHours : null} balanceSource={person.canViewBalance ? person.annualBalanceSource : null} availableHours={person.canViewBalance ? person.annualAvailableHours : null} asOf={person.canViewBalance ? person.annualPayrollDate : null} />
-        : <BalanceCard label="Annual leave" hours={person?.canViewBalance ? person.hours : null} />}
-      {person?.canViewSickBalance ? sickBreakdown
-        ? <ApprovalBalanceCard label="Sick leave" currentHours={person.sickPayrollHours} approvedHours={person.sickApprovedHours} retainedHours={person.sickRetainedHours} balanceSource={person.sickBalanceSource} availableHours={person.sickAvailableHours} asOf={person.sickPayrollDate} sick />
-        : <BalanceCard label="Sick leave" hours={person.sickHours} sick /> : null}
-    </div>
-    {person && !annualBreakdown && !sickBreakdown ? <LeaveAccrualNotice person={person} /> : null}
+    {unpaidOnly ? <p>Unpaid leave only</p> : <>
+      <div className={styles.balanceCards}>
+        {annualBreakdown
+          ? <ApprovalBalanceCard label="Annual leave" accruedHours={person.canViewBalance ? person.annualEarnedHours : null} currentHours={person.canViewBalance ? person.annualPayrollHours : null} approvedHours={person.canViewBalance ? person.annualApprovedHours : null} retainedHours={person.canViewBalance ? person.annualRetainedHours : null} balanceSource={person.canViewBalance ? person.annualBalanceSource : null} availableHours={person.canViewBalance ? person.annualAvailableHours : null} asOf={person.canViewBalance ? person.annualPayrollDate : null} />
+          : <BalanceCard label="Annual leave" hours={person?.canViewBalance ? person.hours : null} />}
+        {person?.canViewSickBalance ? sickBreakdown
+          ? <ApprovalBalanceCard label="Sick leave" currentHours={person.sickPayrollHours} approvedHours={person.sickApprovedHours} retainedHours={person.sickRetainedHours} balanceSource={person.sickBalanceSource} availableHours={person.sickAvailableHours} asOf={person.sickPayrollDate} sick />
+          : <BalanceCard label="Sick leave" hours={person.sickHours} sick /> : null}
+      </div>
+      {person && !annualBreakdown && !sickBreakdown ? <LeaveAccrualNotice person={person} /> : null}
+    </>}
     {request?.pendingBalance ? <p>{coverage === "Enough balance"
       ? "Balance sufficient — ready for review."
       : coverage !== "Not enough balance" ? "Check balance — refresh the request to confirm current coverage."
       : `Waiting for enough leave${request.requiredHours == null ? "" : ` to cover ${balanceHours(request.requiredHours)} hours`}. You’ll be notified when the balance is sufficient.`}</p> : null}
-    {request?.pendingBalance ? <p>Conditional approval checks the current balance, including eligible accrued leave, after other approved commitments. {person?.annualBalanceSource ? "The breakdown above separates the banked estimate from unsettled commitments." : "The Xero breakdown above shows the payroll snapshot."}</p> : null}
+    {request?.pendingBalance ? <p>Conditional approval checks the current balance, including eligible accrued leave, after other approved commitments.{unpaidOnly ? null : person?.annualBalanceSource ? " The breakdown above separates the banked estimate from unsettled commitments." : " The Xero breakdown above shows the payroll snapshot."}</p> : null}
   </section>;
 }
 

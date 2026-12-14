@@ -56,7 +56,7 @@ const { ApprovalsView, RequestsView } = selected("src/components/leave-demo.tsx"
   formatDuration: (request) => request.hours == null ? `${request.days} days` : `${request.hours} hours`,
   formatTimeRange: () => "",
 });
-const person = { personId: "employee", name: "Synthetic Employee", canViewBalance: true, hours: 8.5077,
+const person = { personId: "employee", name: "Synthetic Employee", paidLeave: true, canViewBalance: true, hours: 8.5077,
   annualPayrollHours: 5, annualApprovedHours: 0, annualAvailableHours: 5, isExample: false, accrualStatus: "current" };
 const request = { id: "request", personId: "employee", employee: "Synthetic Employee", initials: "SE", team: "Synthetic team",
   leaveType: "Annual leave", days: 1, fullDayHours: 7.6, dateLabel: "23 Sept 2026", status: priority.BALANCE_PENDING_STATUS };
@@ -78,6 +78,44 @@ test("F01: accrued coverage enables the same final decision advertised by notice
   assert.match(html, /data-sufficient="true">Enough balance/);
   assert.equal(button.props.disabled, false);
   assert.equal(content(button), " Approve");
+  button.props.onClick();
+  assert.deepEqual(decisions, ["Approved"]);
+});
+
+test("a move to casual preserves request-specific review of an existing conditional paid request", () => {
+  const before = approval({ sufficient: true });
+  assert.equal(before.button.props.disabled, false);
+
+  const personChanges = { paidLeave: false, hours: null, annualAvailableHours: null };
+  const after = approval({ sufficient: true, personChanges });
+  assert.equal(after.button.props.disabled, false);
+  assert.equal(content(after.button), " Approve");
+  assert.match(after.html, /data-sufficient="true">Enough balance/);
+  assert.match(after.html, /Balance sufficient — ready for review/);
+  assert.match(after.html, /Unpaid leave only/);
+  assert.doesNotMatch(after.html, /Current Xero balance|Approved leave in People Hub/);
+  after.button.props.onClick();
+  assert.deepEqual(after.decisions, ["Approved"]);
+
+  const waiting = approval({ sufficient: false, personChanges });
+  assert.equal(waiting.button.props.disabled, true);
+  assert.match(waiting.html, /data-sufficient="false">Not enough balance/);
+  assert.match(waiting.html, /Waiting for enough leave/);
+
+  for (const restrictions of [{ missing: true }, { quantityMetadata: { requiredHours: null } },
+    { personChanges: { ...personChanges, canViewBalance: false } }]) {
+    const unconfirmed = approval({ sufficient: true, personChanges, ...restrictions });
+    assert.equal(unconfirmed.button.props.disabled, true);
+    assert.match(unconfirmed.html, /Check balance/);
+  }
+});
+
+test("an existing ordinary paid request keeps its authorized review after a move to casual", () => {
+  const { html, button, decisions } = approval({ status: "Pending",
+    personChanges: { paidLeave: false, annualAvailableHours: 15 } });
+  assert.equal(button.props.disabled, false);
+  assert.match(html, /data-sufficient="true">Enough balance/);
+  assert.doesNotMatch(html, /Current Xero balance|Approved leave in People Hub/);
   button.props.onClick();
   assert.deepEqual(decisions, ["Approved"]);
 });

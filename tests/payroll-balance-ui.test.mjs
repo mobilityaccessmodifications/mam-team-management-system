@@ -50,10 +50,11 @@ test('balance management section is hidden from staff and reviewers in current a
 test('casual staff remain unpaid-only even with historical payroll balances', () => {
   const casual = { ...person, paidLeave: false, canSubmit: true, canViewSickBalance: true,
     annualBalanceSource: 'payroll_report', annualPayrollHours: 40, sickBalanceSource: 'payroll_report', sickPayrollHours: 20 };
+  const requestId = 'synthetic-unpaid-request';
   const props = {
-    workspace: { ...workspace([casual]), canManageBalances: true },
+    workspace: { ...workspace([casual], [{ id: requestId, pendingBalance: false, requiredHours: 7.6 }]), canManageBalances: true },
     personId: casual.personId,
-    requestId: 'historical-request',
+    requestId,
     busy: false,
     onRequest() {},
     async onSaved() {},
@@ -65,11 +66,9 @@ test('casual staff remain unpaid-only even with historical payroll balances', ()
     assert.match(markup, /Unpaid leave only/);
     assert.doesNotMatch(markup, /Banked|Annual|Sick/i);
   }
-  for (const leaveType of ['Annual leave', 'Sick leave']) {
-    assert.equal(renderToStaticMarkup(createElement(loaded.exports.ApprovalBalancePill, {
-      ...props, leaveType, requiredHours: 15,
-    })), '');
-  }
+  assert.equal(renderToStaticMarkup(createElement(loaded.exports.ApprovalBalancePill, {
+    ...props, leaveType: 'Unpaid leave', requiredHours: 7.6,
+  })), '');
 });
 
 test('approval panel shows Xero, approved and post-deduction balances', () => {
