@@ -47,6 +47,31 @@ test('balance management section is hidden from staff and reviewers in current a
   }
 });
 
+test('casual staff remain unpaid-only even with historical payroll balances', () => {
+  const casual = { ...person, paidLeave: false, canSubmit: true, canViewSickBalance: true,
+    annualBalanceSource: 'payroll_report', annualPayrollHours: 40, sickBalanceSource: 'payroll_report', sickPayrollHours: 20 };
+  const props = {
+    workspace: { ...workspace([casual]), canManageBalances: true },
+    personId: casual.personId,
+    requestId: 'historical-request',
+    busy: false,
+    onRequest() {},
+    async onSaved() {},
+  };
+  const management = renderToStaticMarkup(createElement(loaded.exports.LeavePriorityControls, props));
+  const approval = renderToStaticMarkup(createElement(loaded.exports.ApprovalLeaveBalances, props));
+  assert.match(management, /Request leave/);
+  for (const markup of [management, approval]) {
+    assert.match(markup, /Unpaid leave only/);
+    assert.doesNotMatch(markup, /Banked|Annual|Sick/i);
+  }
+  for (const leaveType of ['Annual leave', 'Sick leave']) {
+    assert.equal(renderToStaticMarkup(createElement(loaded.exports.ApprovalBalancePill, {
+      ...props, leaveType, requiredHours: 15,
+    })), '');
+  }
+});
+
 test('approval panel shows Xero, approved and post-deduction balances', () => {
   const html = renderToStaticMarkup(createElement(loaded.exports.ApprovalLeaveBalances, {
     workspace: workspace([{ ...person,

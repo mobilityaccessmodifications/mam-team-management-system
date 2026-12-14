@@ -140,26 +140,26 @@ export function LeavePriorityControls({ workspace, busy, onRequest, onSaved }: {
   return <details className={styles.leaveBalances} open>
     <summary>Leave balances{workspace.people.some((p) => p.canSubmit) ? " & team requests" : ""}</summary>
     {workspace.people.map((person) => <div className={styles.leaveBalanceRow} key={person.personId}>
-      <div><strong>{person.name}</strong>{person.canViewBalance ? person.annualBalanceSource ? <>
+      <div><strong>{person.name}</strong>{!person.paidLeave ? <small>Unpaid leave only</small> : person.canViewBalance ? person.annualBalanceSource ? <>
         <small>Banked annual: {person.annualPayrollHours == null ? "Unavailable" : `${balanceHours(person.annualPayrollHours)} hours`}</small>
         {person.annualRetainedHours != null && person.annualRetainedHours > 0 ? <small>Retained unsettled annual: {balanceHours(person.annualRetainedHours)} hours</small> : null}
         <small>Annual available after approved leave: {person.annualAvailableHours == null ? "Unavailable" : `${balanceHours(person.annualAvailableHours)} hours`}</small>
         <small>{person.annualBalanceSource === "owner_estimate" ? "Owner-approved estimate" : person.annualBalanceSource === "payroll_report" ? "Xero payroll report" : person.annualBalanceSource === "payslip" ? "Payroll payslip" : person.annualBalanceSource === "manual_snapshot" ? "Administrator balance" : "Audited payroll reconciliation"}</small>
-      </> : <small>{person.paidLeave ? `Annual: ${person.hours == null ? "Not supplied" : `${balanceHours(person.hours)} hours`}` : "Unpaid leave only"}</small> : null}
-        {person.canViewSickBalance ? person.sickBalanceSource ? <>
+      </> : <small>{`Annual: ${person.hours == null ? "Not supplied" : `${balanceHours(person.hours)} hours`}`}</small> : null}
+        {person.paidLeave && person.canViewSickBalance ? person.sickBalanceSource ? <>
           <small>Banked sick: {person.sickPayrollHours == null ? "Unavailable" : `${balanceHours(person.sickPayrollHours)} hours`}</small>
           {person.sickRetainedHours != null && person.sickRetainedHours > 0 ? <small>Retained unsettled sick: {balanceHours(person.sickRetainedHours)} hours</small> : null}
           <small>Sick available after approved leave: {person.sickAvailableHours == null ? "Unavailable" : `${balanceHours(person.sickAvailableHours)} hours`}</small>
           <small>{person.sickBalanceSource === "owner_estimate" ? "Owner-approved estimate" : person.sickBalanceSource === "payroll_report" ? "Xero payroll report" : person.sickBalanceSource === "payslip" ? "Payroll payslip" : person.sickBalanceSource === "manual_snapshot" ? "Administrator balance" : "Audited payroll reconciliation"}</small>
         </> : <small>Sick: {person.sickHours == null ? "Not supplied" : `${balanceHours(person.sickHours)} hours`}</small> : null}
-        <LeaveAccrualNotice person={person} />
+        {person.paidLeave ? <LeaveAccrualNotice person={person} /> : null}
       </div>
       <div className={styles.leaveBalanceActions}>
         {person.canSubmit ? <button type="button" className={styles.secondaryButton} disabled={busy || saving} onClick={() => onRequest(person.personId)}>Request leave</button> : null}
         {person.paidLeave && person.canViewBalance && workspace.canManageBalances ? <button type="button" className={styles.secondaryButton} disabled={busy || saving} onClick={() => { setEditing(person.personId); setBalanceType("annual"); setError(""); }}>Edit annual</button> : null}
-        {person.canViewSickBalance && workspace.canManageBalances ? <button type="button" className={styles.secondaryButton} disabled={busy || saving} onClick={() => { setEditing(person.personId); setBalanceType("sick"); setError(""); }}>Edit sick</button> : null}
+        {person.paidLeave && person.canViewSickBalance && workspace.canManageBalances ? <button type="button" className={styles.secondaryButton} disabled={busy || saving} onClick={() => { setEditing(person.personId); setBalanceType("sick"); setError(""); }}>Edit sick</button> : null}
       </div>
-      {editing === person.personId && person.canViewBalance && workspace.canManageBalances ? <form key={balanceType} className={styles.leaveBalanceEditor} onSubmit={async (event) => {
+      {editing === person.personId && person.paidLeave && person.canViewBalance && workspace.canManageBalances ? <form key={balanceType} className={styles.leaveBalanceEditor} onSubmit={async (event) => {
         event.preventDefault(); if (saving || mutationFence.current) return;
         const data = new FormData(event.currentTarget);
         setSaving(true); setError("");
@@ -197,6 +197,7 @@ export function ApprovalLeaveBalances({ workspace, personId, requestId }: {
   workspace?: LeavePriorityWorkspace; personId?: string; requestId: string; busy: boolean; onSaved: () => Promise<void>;
 }) {
   const person = workspace?.people.find((p) => p.personId === personId);
+  if (person && !person.paidLeave) return <p>Unpaid leave only</p>;
   const request = workspace?.requests.find((r) => r.id === requestId);
   const coverage = approvalBalanceCoverage(person, "Annual leave", request?.requiredHours ?? null, request);
   const annualBreakdown = person && Object.hasOwn(person, "annualApprovedHours") && Object.hasOwn(person, "annualAvailableHours");

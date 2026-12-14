@@ -110,7 +110,7 @@ export function approvalRequestHours(request: { days: number; hours?: number; fu
 export function approvalBalanceCoverage(person: LeaveBalancePerson | undefined, leaveType: string, requiredHours: number | null, request?: Pick<LeavePriorityWorkspace["requests"][number], "pendingBalance" | "balanceSufficient" | "requiredHours">) {
   const sick = leaveType === "Sick leave" || leaveType === "Carer's leave";
   if (leaveType !== "Annual leave" && !sick) return null;
-  if (!person || !(sick ? person.canViewSickBalance : person.canViewBalance)) return null;
+  if (!person?.paidLeave || !(sick ? person.canViewSickBalance : person.canViewBalance)) return null;
   if (request && Object.hasOwn(request, "requiredHours")
     && (request.requiredHours == null || !Number.isFinite(request.requiredHours) || request.requiredHours <= 0)) return "Check balance";
   // Conditional approvals use the same request-specific result as the server's
