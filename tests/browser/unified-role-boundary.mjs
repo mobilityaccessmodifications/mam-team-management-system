@@ -216,6 +216,9 @@ function performanceReceipt(input, id, row, extra = {}) {
 }
 
 const handlers = {
+  '@/app/performance-reviews/report-actions': {
+    loadAnnualReviewReport: () => ({ ok: false, message: 'Synthetic report unavailable.' }),
+  },
   '@/app/performance-reviews/actions': {
     loadPerformanceReviewMeetingInvitationStatus: reviewId => ({ ok: true, reviewId, sent: false }),
     loadPerformanceReviews: id => ({ ok: true, data: performanceWorkspace(id) }),

@@ -28,6 +28,7 @@ test('Directory create rejection preserves the new employee draft without select
   await page.getByRole('button', { name: 'Add employee', exact: true }).click();
   await page.getByLabel('First name', { exact: false }).fill('Synthetic');
   await page.getByLabel('Job title', { exact: false }).fill('Coordinator');
+  await page.getByLabel(/^Location/).selectOption('hq');
   await page.getByLabel('Team', { exact: false }).selectOption('Operation & Accounts');
   await page.getByLabel('Employment type', { exact: false }).selectOption('full_time');
   if (!await page.locator('input[name=startedDate]').isVisible()) await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -48,6 +49,7 @@ for (const outcome of ['partialCreate', 'partialUpdate']) test(`Directory ${outc
     await page.getByRole('button', { name: 'Add employee', exact: true }).click();
     await page.getByLabel('First name', { exact: false }).fill('Synthetic');
     await page.getByLabel('Job title', { exact: false }).fill('Coordinator');
+    await page.getByLabel(/^Location/).selectOption('hq');
     await page.getByLabel('Team', { exact: false }).selectOption('Operation & Accounts');
     await page.getByLabel('Employment type', { exact: false }).selectOption('full_time');
     if (!await page.locator('input[name=startedDate]').isVisible()) await page.getByRole('button', { name: 'Edit', exact: true }).click();
