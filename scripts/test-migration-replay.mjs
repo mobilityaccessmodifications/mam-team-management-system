@@ -106,7 +106,51 @@ for (const file of files) {
       "-f", path.resolve("tests/migrations/canonical-roles-release-readback.sql")]);
     continue;
   }
-  sql(socket, database, readFileSync(path.join("supabase/migrations", file), "utf8"));
+  const migration = readFileSync(path.join("supabase/migrations", file), "utf8");
+  // The eight historical releases below did not record their catalog transition.
+  // Only bridge the exact chain on a clean disposable replay database.
+  if (file === '20261106013000_jackie_company_readonly_modules.sql') {
+    const chain = createHash('sha256');
+    for (const entry of files.filter(name => name >= file && name < '20261215074000_directory_reporting.sql')) {
+      chain.update(entry).update(readFileSync(path.join('supabase/migrations', entry)));
+    }
+    if (chain.digest('hex') !== '0a3cfb07c036793ff17b737968dda25a8d31f622b1aff285a01de4024083daac') throw new Error('Unexpected historical release chain');
+    sql(socket, database, `do $$ begin
+      assert current_database() ~ '^mam_test_' and inet_server_addr() is null;
+      assert (select schema_hash=private.confirmed_test_purge_schema_hash() from private.confirmed_test_purge_schema where singleton);
+    end $$;`);
+  }
+  if (file === '20261209225441_use_finalised_for_manual_annual_reviews.sql') {
+    sql(socket, database, migration);
+    sql(socket, database, `update private.confirmed_test_purge_schema set schema_hash=private.confirmed_test_purge_schema_hash()
+      where singleton and current_database() ~ '^mam_test_' and inet_server_addr() is null`);
+    continue;
+  }
+  // Two historical data migrations require pre-existing people. Use only the
+  // literal required by each guard, with no linked account or contact details.
+  let fixtureId;
+  if (file === '20261106013000_jackie_company_readonly_modules.sql') {
+    fixtureId = migration.match(/values \('([0-9a-f-]{36})'\)/)?.[1];
+    if (!fixtureId) throw new Error('Missing historical grant target');
+    sql(socket, database, `insert into public.internal_org_people(id,full_name,position_title,company_key)
+      values ('${fixtureId}','Synthetic Reader','Account','mam')`);
+  }
+  if (file === '20261119140300_equipsy_warehouse_manager_default.sql') {
+    const name = migration.match(/person\.full_name='([A-Za-z ]+)'/)?.[1];
+    if (!name) throw new Error('Missing historical Warehouse prerequisite');
+    fixtureId = sql(socket, database, `insert into public.internal_org_people(full_name,position_title,company_key)
+      values ('${name}','Synthetic Manager','mam') returning id`).trim();
+    sql(socket, database, `insert into private.employee_team_manager_defaults(company_key,team_name,manager_person_id)
+      values ('mam','Warehouse','${fixtureId}')`);
+  }
+  sql(socket, database, migration);
+  if (fixtureId) {
+    sql(socket, database, `delete from private.employee_team_manager_defaults where manager_person_id='${fixtureId}';
+      delete from private.employee_onboarding_credential_events where delivery_id in
+        (select id from private.employee_onboarding_credentials where person_id='${fixtureId}');
+      delete from private.employee_onboarding_credentials where person_id='${fixtureId}';
+      delete from public.internal_org_people where id='${fixtureId}'`);
+  }
 }
 console.log(`PASS: executed all ${files.length} ordered migrations without changing their bytes`);
 sql(socket, database, readFileSync(new URL("../tests/migrations/effective-contract.sql", import.meta.url), "utf8"));

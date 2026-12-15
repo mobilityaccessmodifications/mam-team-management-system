@@ -7,6 +7,9 @@ create temporary table reporting_baseline on commit drop as
 select schema_hash from private.confirmed_test_purge_schema
 where singleton and schema_hash=private.confirmed_test_purge_schema_hash();
 
+-- Keep company grants accessible only through the owner-run access checks.
+alter table private.people_company_read_access_grants enable row level security;
+
 -- Manager-scoped edits only write the team. Resolve it after the detail change.
 -- Company and activation changes need the final detail row at commit.
 create function private.apply_directory_reporting() returns trigger

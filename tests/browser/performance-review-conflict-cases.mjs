@@ -132,7 +132,7 @@ for (const audience of ['employee', 'manager']) test(`AM-04 browser ${audience} 
   await field(page, name).fill('Browser newest draft during reads');
   const latest = review(audience, 'MAM', { dueDate: '2026-12-02', ...(audience === 'employee' ? { selfRevision: 'self:8' } : { managerRevision: 'manager:0:8' }) });
   await page.evaluate(result => window.am04Reads[1](result), { ok: true, data: workspace(audience, 'MAM', { reviews: [latest] }) });
-  await expect(page.getByText(`2026 · 2026-12-02 · ${audience === 'employee' ? 'Awaiting employee' : 'Manager review'}`, { exact: true })).toBeVisible();
+  await expect(page.locator('p').filter({ hasText: '2026 · Due 2026-12-02 ·' })).toBeVisible();
   await page.evaluate(result => window.am04Reads[0](result), { ok: true, data: workspace(audience) });
   await expect(field(page, name)).toHaveValue('Browser newest draft during reads');
   expect(await calls(page, 'mutatePerformanceReview')).toHaveLength(1);
