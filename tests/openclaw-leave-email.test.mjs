@@ -99,7 +99,7 @@ test('failure to schedule notifications never reports an already committed leave
   assert.deepEqual(h.warnings, [['Leave notification remains queued.']]);
 });
 
-function outbox({ failFirst = false, claimFails = false } = {}) {
+function outbox({ failFirst = false, claimFails = false, managerEmail = 'manager@example.test', employeeEmail = 'employee@example.test' } = {}) {
   const warnings = [], claims = [], keys = [], deliveries = [];
   let delivered = false, networkFailure = failFirst;
   const receiver = new Receiver();
@@ -108,7 +108,7 @@ function outbox({ failFirst = false, claimFails = false } = {}) {
     company: 'mam', leaveType: 'Unpaid leave', startDate: '2026-10-01', endDate: '2026-10-01',
     startTime: null, endTime: null, days: 1, hours: null, status: 'Pending',
     employeeNote: null, managerNote: null,
-    employeeEmail: 'employee@example.test', employeeEmails: ['employee@example.test'], managerEmail: 'manager@example.test',
+    employeeEmail, employeeEmails: employeeEmail ? [employeeEmail] : [], managerEmail,
   } };
   const dispatcher = load('src/lib/leave-notification-outbox.ts', {
     'server-only': {}, 'node:crypto': require('node:crypto'),
@@ -134,7 +134,7 @@ function outbox({ failFirst = false, claimFails = false } = {}) {
     if (networkFailure) { networkFailure = false; throw new Error('synthetic timeout'); }
     // Execute the exact graph emitted by the deploy helper, with synthetic I/O.
     const receipt = receiver.run(body);
-    const expected = body.audience === 'employee' ? 'employee@example.test' : 'manager@example.test,careers@mobilityaccess.com.au';
+    const expected = body.audience === 'employee' ? employeeEmail : [managerEmail, 'careers@mobilityaccess.com.au'].filter(Boolean).join(',');
     assert.equal(receipt.actualRecipient, canonical(expected));
     assert.equal(receipt.ok,true);
     if(receipt.sent) {
@@ -160,6 +160,22 @@ test('confirmed route and successful replay use the existing queue once and pres
   assert.equal(q.deliveries.length, 2);
   assert.equal(q.keys.length, 2);
   assert.deepEqual(q.warnings, []);
+});
+
+test('submission with no manager work email sends the review to Careers and a separate employee confirmation', async () => {
+  const q = outbox({ managerEmail: null });
+  await q.dispatch(id);
+  assert.equal(q.delivered(), true);
+  assert.deepEqual(q.deliveries.map(({ deliveryRecipient }) => deliveryRecipient), ['careers@mobilityaccess.com.au', 'employee@example.test']);
+  assert.deepEqual(q.warnings, []);
+});
+
+test('submission with no manager or separate employee address sends the review to Careers once', async () => {
+  const q = outbox({ managerEmail: null, employeeEmail: null });
+  await q.dispatch(id);
+  assert.equal(q.delivered(), true);
+  assert.deepEqual(q.deliveries.map(({ deliveryRecipient }) => deliveryRecipient), ['careers@mobilityaccess.com.au']);
+  assert.match(q.deliveries[0].emailHtml, /section=approvals/);
 });
 
 test('mail failure stays retryable without changing submission; replay reuses the stable delivery key', async () => {

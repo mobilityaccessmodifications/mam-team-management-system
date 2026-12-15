@@ -61,6 +61,27 @@ do $$ begin
   assert not private.is_current_leave_request_reviewer((select id from manager_request),'10000000-0000-4000-8000-000000000002');
   assert (select submitted_by='10000000-0000-4000-8000-000000000003'::uuid from public.leave_requests where id=(select id from delegated_request));
 end $$;
+
+savepoint leave_submission_recipients;
+do $$ declare claim record; begin
+  select * into strict claim from public.claim_leave_notification_outbox((select id from manager_request),1);
+  assert claim.payload->>'managerEmail'='coreadmin@example.test', 'Configured reviewer remains a submission recipient';
+  update private.employee_directory_details set work_email=null,personal_email='manager.personal@example.test'
+    where person_id='10000000-0000-4000-8000-000000000003';
+  update private.leave_notification_outbox set last_error='missing_recipient',attempts=1,
+    next_attempt_at=clock_timestamp()-interval '1 second'
+    where request_id=(select id from core_request) and event='leave-submitted';
+  select * into strict claim from public.claim_leave_notification_outbox((select id from core_request),1);
+  assert claim.claim_token is not null, 'Submission is claimable without a manager work address';
+  assert claim.payload->'managerEmail'='null'::jsonb, 'No personal address fallback for the manager';
+  assert claim.payload->'employeeEmails'='["coreemployee@example.test"]'::jsonb, 'Employee confirmation retains its own address';
+  update private.employee_directory_details set work_email='careers@mobilityaccess.com.au',personal_email='coreemployee.personal@example.test'
+    where person_id='10000000-0000-4000-8000-000000000004';
+  select * into strict claim from public.claim_leave_notification_outbox((select id from delegated_request),1);
+  assert claim.payload->'employeeEmails'='["coreemployee.personal@example.test"]'::jsonb,
+    'Careers receives the review copy when it is also recorded as an employee contact';
+end $$;
+rollback to savepoint leave_submission_recipients;
 select pg_temp.set_test_actor('10000000-0000-4000-8000-000000000004');
 
 -- Real RPC entry points reject before unbounded duration calculation, even
