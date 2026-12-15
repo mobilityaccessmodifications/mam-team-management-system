@@ -100,14 +100,15 @@ test('legacy sick copies have stable receipts and never expose balances to the e
   assert.notEqual(keys.employee[0],keys.reviewers[0]);
 });
 
-test('balance-free submissions use separate stable copies and retain the legacy dedupe key',async(t)=>{
+test('warehouse submissions verify CC on stable review copies and retain the legacy dedupe key',async(t)=>{
   const oldFetch=globalThis.fetch; const saved={...process.env};
   t.after(()=>{globalThis.fetch=oldFetch;for(const k of ['MAM_N8N_LEAVE_WEBHOOK_URL','MAM_N8N_LEAVE_WEBHOOK_ORIGIN','MAM_N8N_LEAVE_WEBHOOK_SECRET']) {
     if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];
   }});
   Object.assign(process.env,{MAM_N8N_LEAVE_WEBHOOK_URL:'https://example.test/hook',MAM_N8N_LEAVE_WEBHOOK_ORIGIN:'https://example.test',MAM_N8N_LEAVE_WEBHOOK_SECRET:'synthetic'});
   const bodies=[],acks=[];
-  const row={delivery_id:id,claim_token:id,payload:{requestId:id,event:'leave-submitted',leaveType:'Annual leave',employeeEmails:['employee@example.test','personal@example.test'],managerEmail:'manager@example.test'}};
+  const reviewCcEmail='warehouse.reviewer@example.test';
+  const row={delivery_id:id,claim_token:id,payload:{requestId:id,event:'leave-submitted',company:'mam',leaveType:'Annual leave',employeeEmails:['employee@example.test','personal@example.test'],managerEmail:null,reviewCcEmail}};
   const {dispatchLeaveNotificationOutbox:run}=load('src/lib/leave-notification-outbox.ts',{
     'server-only':{},'node:crypto':require('node:crypto'),
     '@/lib/supabase/admin':{createAdminClient:()=>({rpc:async(name,args)=>{
@@ -115,14 +116,17 @@ test('balance-free submissions use separate stable copies and retain the legacy 
       acks.push(args);return {data:true,error:null};
     }})},
   });
-  const receiver=new Receiver(); let failEmployee=true;
+  const receiver=new Receiver(); let failEmployee=true; let omitCcEvidence=false;
   globalThis.fetch=async(url,options)=>{
     const body=JSON.parse(options.body);bodies.push(body);
     // A connection failure before the receiver runs has no send side effect.
     // Ambiguous failures after reservation are covered by notification-receipts.
     if(body.audience==='employee'&&failEmployee)throw new Error('offline before receipt');
+    const alreadySent=receiver.api.rows.has(body.eventKey);
     const receipt=receiver.run({version:1,employeeName:'Synthetic Person',employeeEmail:null,company:'mam',startDate:'2026-10-01',endDate:'2026-10-01',startTime:null,endTime:null,days:1,hours:7.6,status:'Pending',...body});
-    assert.equal(receipt.alreadySent,body.audience==='reviewers'&&bodies.length>2);
+    assert.equal(receipt.alreadySent,alreadySent);
+    assert.equal(receipt.actualCcRecipients,body.audience==='reviewers'?reviewCcEmail:'');
+    if(omitCcEvidence&&body.audience==='reviewers') delete receipt.actualCcRecipients;
     return Response.json(receipt);
   };
   assert.equal((await run()).failed,1);
@@ -135,6 +139,10 @@ test('balance-free submissions use separate stable copies and retain the legacy 
   assert.notEqual(bodies[0].eventKey,bodies[1].eventKey);
   const legacy=`leave:${id}:leave-submitted:${require('node:crypto').createHash('sha256').update(id).digest('hex').slice(0,24)}`;
   assert(bodies.every(b=>b.legacyEventKey===legacy&&!('leaveBalance' in b)));
+  assert.deepEqual(bodies.map(b=>b.reviewCcEmail),[reviewCcEmail,undefined,reviewCcEmail,undefined]);
+  omitCcEvidence=true;
+  assert.equal((await run()).failed,1);
+  assert.equal(acks.at(-1).p_delivered,false);
 });
 
 test('accepted Careers reviewer receipts finish queued submissions without resending',async(t)=>{

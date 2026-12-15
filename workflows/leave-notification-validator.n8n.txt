@@ -113,6 +113,10 @@ try {
   // dispatcher retries. Never fall back to exposing applicant addresses in To.
   if (body.event === 'leave-submitted' && !split) return reject('audience-required');
   if (split && (body.event !== 'leave-submitted' || !['employee', 'reviewers'].includes(body.audience))) return reject('audience');
+  // An older dispatcher forwards the whole snapshot to both audiences.
+  const reviewCcEmail = body.audience === 'reviewers' && body.company === 'mam' ? body.reviewCcEmail : undefined;
+  if (reviewCcEmail !== undefined && (!text(reviewCcEmail, 254) || !EMAIL.test(reviewCcEmail)
+    || reviewCcEmail !== reviewCcEmail.toLowerCase())) return reject('review-cc-email');
   if (body.legacyEventKey !== undefined && (!split
     || !new RegExp(`^leave:${body.requestId}:leave-submitted:[0-9a-f]{24}$`, 'i').test(String(body.legacyEventKey))
     || body.legacyEventKey === body.eventKey)) return reject('legacy-event-key');
@@ -131,7 +135,15 @@ try {
     : managerDelivery ? managers.join(',') : employeeEmails.join(',');
   if (!confirmationRecipient) return reject('recipient');
   const deliveryRecipient = confirmationRecipient;
-  const ccRecipients = split || body.event === 'leave-reminder' || body.event === 'team-birthday' ? '' : [HR, ...(body.event === 'leave-approved' || (body.event === 'leave-cancelled' && body.wasApproved !== false) ? [ACCOUNTS] : [])].filter((email) => !deliveryRecipient.split(',').includes(email)).join(',');
+  let ccRecipients = '';
+  if (body.audience === 'reviewers') {
+    if (reviewCcEmail && !reviewers.includes(reviewCcEmail) && !employeeEmails.includes(reviewCcEmail)) {
+      ccRecipients = reviewCcEmail;
+    }
+  } else if (!split && !['leave-reminder', 'team-birthday'].includes(body.event)) {
+    const copyAccounts = body.event === 'leave-approved' || (body.event === 'leave-cancelled' && body.wasApproved !== false);
+    ccRecipients = [HR, ...(copyAccounts ? [ACCOUNTS] : [])].filter((email) => !deliveryRecipient.split(',').includes(email)).join(',');
+  }
   const eventLabel = { 'leave-submitted': 'submitted', 'leave-approved': 'approved', 'leave-declined': 'declined', 'leave-cancelled': 'cancelled', 'leave-conditionally-approved': 'approved, subject to sufficient leave balance', 'leave-reminder': body.status === 'Approved – pending leave balance' ? 'approved, subject to sufficient leave balance — awaiting your review' : 'awaiting your review', 'team-birthday': 'team birthday reminder' }[body.event];
   const employeeCopy = body.event === 'leave-conditionally-approved' ? 'Your ' + body.leaveType.toLowerCase() + ' request has been approved, subject to sufficient leave balance.' : body.event === 'leave-approved' ? 'Your leave request has been approved.' : body.event === 'leave-declined' ? 'Your leave request has been declined.' : 'This is a record of your leave request.';
   const managerCopy = body.event === 'leave-reminder' ? (body.status === 'Approved – pending leave balance' ? 'This leave request is approved, subject to sufficient leave balance. Please review the balance and finalise approval.' : 'Please review this outstanding leave request.') : body.event === 'leave-submitted' ? 'A leave request is waiting for your review.' : 'This is a record of the leave request being ' + eventLabel + '.';

@@ -34,6 +34,27 @@ test('missing employee email never blocks the manager submission notice',()=>{
   const out=run('leave-submitted',{employeeEmail:null,employeeEmails:[]});
   assert.equal(out.outcome,'send');assert.equal(out.deliveryRecipient,'manager@example.test,careers@mobilityaccess.com.au');
 });
+test('MAM Warehouse review CC adds one work address to either review route',()=>{
+  const reviewCcEmail='warehouse.reviewer@example.test';
+  const managerEmail='manager@example.test';
+  const regular=run('leave-submitted',{managerEmail,reviewCcEmail});
+  assert.equal(regular.outcome,'send');
+  assert.equal(regular.deliveryRecipient,'manager@example.test,careers@mobilityaccess.com.au');
+  assert.equal(regular.ccRecipients,reviewCcEmail);
+  const fallback=run('leave-submitted',{managerEmail:null,reviewCcEmail});
+  assert.equal(fallback.outcome,'send');
+  assert.equal(fallback.deliveryRecipient,'careers@mobilityaccess.com.au');
+  assert.equal(fallback.ccRecipients,reviewCcEmail);
+  assert.equal(run('leave-submitted',{managerEmail:reviewCcEmail,reviewCcEmail}).ccRecipients,'');
+  assert.equal(run('leave-submitted',{employeeEmail:reviewCcEmail,reviewCcEmail}).ccRecipients,'');
+  for(const extra of [{company:'equipsy'},{audience:'employee'}]) {
+    const out=run('leave-submitted',{reviewCcEmail,...extra});
+    assert.equal(out.outcome,'send');
+    assert.equal(out.ccRecipients,'');
+  }
+  assert.equal(run('leave-submitted',{reviewCcEmail:'a@example.test,b@example.test'}).outcome,'rejected');
+  assert.equal(run('leave-reminder',{reviewCcEmail}).ccRecipients,'');
+});
 test('multiline textarea notes are accepted and HTML remains escaped',()=>{
   const out=run('leave-declined',{status:'Declined',employeeNote:'First line\nSecond line',managerNote:'Approved\r\n<unsafe>\ttext'});
   assert.equal(out.outcome,'send');
