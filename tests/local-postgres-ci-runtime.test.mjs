@@ -25,7 +25,11 @@ for (const [name, invocation] of callers) {
     assert.ok(runtime.indexOf(pythonCheck) > runtime.indexOf('apt-get install'));
     assert.equal(job.strategy['fail-fast'], false);
     assert.deepEqual(job.strategy.matrix.postgres, ['16', '17']);
-    assert.equal(job.container, 'postgres:${{ matrix.postgres }}');
+    assert.equal(job.container, 'postgres:${{ matrix.postgres }}@sha256:${{ matrix.digest }}');
+    assert.deepEqual(job.strategy.matrix.include.map(row => row.postgres), ['16', '17']);
+    for (const { digest } of job.strategy.matrix.include) assert.match(digest, /^[a-f0-9]{64}$/);
+    assert.equal(workflow.jobs['subscription-request-browser'].container,
+      `postgres:16.15@sha256:${job.strategy.matrix.include[0].digest}`);
     assert.deepEqual(workflow.permissions, { contents: 'read' });
   });
 }

@@ -244,6 +244,7 @@ test('new active employee creation still requires a start date before mutation',
     firstName:'Taylor',lastName:'Starter',workEmail:'work@example.test',personalEmail:'home@example.test',phone:'',
     positionTitle:'Coordinator',teamName:'Operation & Accounts',managerId:reminderId,country:'',address:'',dateOfBirth:'',
     startedDate:'2026-10-05',scheduledEmploymentEndDate:'',workingWeekdays:null,workingDayTimes:[],archiveReason:'',
+    location:'hq',workStation:'',timesheetEntries:'aroflo',
     employmentType:'full_time',laptopSupplied:'',laptopId:'',mouseId:'',keyboardId:'',assetTags:[],company:'mam',isActive:true,
   };
   assert.deepEqual(await mod.exports.createEmployeeDirectoryRecord({ ...valid,startedDate:'' }), { error: 'A start date is required for a new active employee.' });
@@ -257,7 +258,7 @@ test('active directory-only create without email skips portal-account provisioni
   const accountCalls = [];
   const supabase = { rpc: async (name) => {
     if (name === 'get_employee_team_manager_default') return { data: { status: 'missing', managerId: null, managerName: '' }, error: null };
-    assert.equal(name,'create_employee_directory_record_with_work_schedule_times');
+    assert.equal(name,'create_employee_directory_record_with_profile_extras');
     return { data:[{ person_id:reminderId }],error:null };
   } };
   const mod = { exports: {} };
@@ -283,9 +284,10 @@ test('active directory-only create without email skips portal-account provisioni
     firstName:'Taylor',lastName:'Starter',workEmail:'',personalEmail:'',phone:'',
     positionTitle:'Coordinator',teamName:'Operation & Accounts',managerId:null,country:'',address:'',dateOfBirth:'',
     startedDate:'2026-10-05',scheduledEmploymentEndDate:'',workingWeekdays:null,workingDayTimes:[],archiveReason:'',
+    location:'hq',workStation:'',timesheetEntries:'aroflo',
     employmentType:'full_time',laptopSupplied:'',laptopId:'',mouseId:'',keyboardId:'',assetTags:[],company:'mam',isActive:true,
   });
-  assert.equal(result.record.personId,reminderId);
+  assert.equal(result.record?.personId,reminderId,result.error);
   assert.match(result.warning,/without a portal account/i);
   assert.equal(accountCalls.length,0);
 });

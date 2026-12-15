@@ -44,7 +44,7 @@ import {
   updateEmployeeDirectoryRecord,
 } from "@/app/people/actions";
 import { EmployeeDeviceAssignments } from "@/components/employee-device-assignments";
-import { EMPLOYEE_TEAMS } from "@/lib/employee-teams";
+import { automaticReporting, EMPLOYEE_TEAMS } from "@/lib/employee-teams";
 import { ROLE_PERMISSION_CARDS } from "@/lib/portal-role-permissions";
 import { ORDINARY_PORTAL_ROLES } from "@/lib/portal-role-capabilities";
 import toolbar from "@/components/people-toolbar.module.css";
@@ -545,16 +545,12 @@ export function EmployeeDirectory({
   const teamManagerDefault = creatingEmployee && teamManagerPreview?.scope === teamManagerScope
     && teamManagerPreview.company === selectedCompany && teamManagerPreview.teamName === selectedTeam
     ? teamManagerPreview.result : null;
-  const managerOptions = records.filter((record) => record.isActive && (
-    record.company === selectedCompany
-    || (creatingEmployee && selectedCompany === "equipsy" && selectedTeam === "Warehouse"
-      && teamManagerDefault && !("error" in teamManagerDefault)
-      && teamManagerDefault.status === "valid"
-      && record.personId === teamManagerDefault.managerId)
-  ));
+  const automatic = creatingEmployee && automaticReporting(selectedCompany, selectedTeam);
+  const managerOptions = automatic ? [] : records.filter((record) => record.isActive && record.company === selectedCompany);
   const managerSelectionBlocked = creatingEmployee && (activeEditor.draft.managerId
     ? !managerOptions.some((record) => record.personId === activeEditor.draft.managerId)
-    : !teamManagerDefault || "error" in teamManagerDefault || teamManagerDefault.status === "invalid");
+    : !teamManagerDefault || "error" in teamManagerDefault || teamManagerDefault.status === "invalid"
+      || (automatic && teamManagerDefault.status === "missing"));
 
   useEffect(() => {
     if (!creatingEmployee || !selectedCompany || !selectedTeam) return;
@@ -1140,12 +1136,12 @@ function EmployeeEditor({
             </select>
           </Field>
           {isCreate ? <Field label="Reports to">
-            <select aria-label="Reports to" value={editor.draft.managerId ?? ""} onChange={(event) => onChange("managerId", event.target.value || null)}>
+            <select aria-label="Reports to" disabled={automaticReporting(editor.draft.company, editor.draft.teamName)} value={editor.draft.managerId ?? ""} onChange={(event) => onChange("managerId", event.target.value || null)}>
               <option value="" disabled={!teamManagerDefault || "error" in teamManagerDefault || teamManagerDefault.status === "invalid"}>
                 {!editor.draft.teamName ? "Select a team" : !teamManagerDefault ? "Checking Team Manager…"
                   : "error" in teamManagerDefault ? "Team Manager unavailable"
                   : teamManagerDefault.status === "valid" ? `Team Manager: ${teamManagerDefault.managerName}`
-                  : teamManagerDefault.status === "missing" ? "No Team Manager — saved unassigned" : "Configured Team Manager unavailable"}
+                  : teamManagerDefault.status === "missing" && !automaticReporting(editor.draft.company, editor.draft.teamName) ? "No Team Manager — saved unassigned" : "Configured Team Manager unavailable"}
               </option>
               {managerOptions.map((manager) => <option key={manager.personId} value={manager.personId}>{manager.fullName}</option>)}
             </select>

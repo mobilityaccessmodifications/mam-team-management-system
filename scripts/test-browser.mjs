@@ -32,7 +32,7 @@ for (const [name, rows] of Object.entries({ list: [rowFixture], empty: [], refre
   onboardingReviewResults[name] = await reviewActionHarness({ rows, sourceRoot }).actions.listOnboardingCredentialReviews();
   if (!onboardingReviewResults[name].ok) throw new Error("Canonical onboarding review fixture rejected");
 }
-const directoryInput = { ...draft, personId, personVersion: 1, detailVersion: 1 };
+const directoryInput = { ...draft, workEmail: 'edited@example.test', personId, personVersion: 1, detailVersion: 1 };
 const directoryResults = {};
 const directoryArchiveResults = {};
 for (const readError of [false, true]) {

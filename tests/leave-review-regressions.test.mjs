@@ -346,7 +346,7 @@ function submitForm({ onBehalfOf, dateError, start = "2026-09-22", end = start, 
   return { calls, tree, hoursCalls };
 }
 
-test("F04: authorised preview and team targets share one on-behalf mode; self-service still requires notice", () => {
+test("F04: authorised preview and team targets share one on-behalf mode and self-service accepts short notice", () => {
   for (const [currentPersonId, requestedTeamMember, isPreviewingEmployeeAccess, previewProfile, expected] of [
     ["admin", undefined, true, { id: "employee" }, true],
     [undefined, undefined, true, { id: "employee" }, true],
@@ -359,8 +359,8 @@ test("F04: authorised preview and team targets share one on-behalf mode; self-se
     const target = submissionTarget({ currentPersonId, requestedTeamMember, requestForPersonId: requestedTeamMember?.personId ?? "", isPreviewingEmployeeAccess, previewProfile });
     assert.equal(target.onBehalfOf, expected);
     const { calls } = submitForm(target);
-    assert.equal(calls.includes("submitted"), expected);
-    assert.equal(calls.includes("prevented"), !expected);
+    assert.equal(calls.includes("submitted"), true);
+    assert.equal(calls.includes("prevented"), false);
   }
   assert.deepEqual(submissionTarget({ currentPersonId: "manager", requestForPersonId: "revoked-person", requestedTeamMember: undefined,
     isPreviewingEmployeeAccess: false, previewProfile: undefined }), { personId: "revoked-person", onBehalfOf: false });

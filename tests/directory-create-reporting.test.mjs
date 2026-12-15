@@ -18,7 +18,7 @@ const draft = {
   positionTitle: 'Coordinator', teamName: 'Operation & Accounts', managerId: null, country: '', address: '', dateOfBirth: '',
   startedDate: '2026-10-05', scheduledEmploymentEndDate: '', workingWeekdays: null, workingDayTimes: [],
   employmentType: 'full_time', contractType: '', laptopSupplied: '', laptopId: '', mouseId: '', keyboardId: '', assetTags: [],
-  company: 'mam', isActive: true,
+  company: 'mam', isActive: true, location: 'hq', workStation: '', timesheetEntries: 'deputy',
 };
 
 function loadActions() {
@@ -55,7 +55,7 @@ function loadActions() {
 test('active Directory create preserves an explicitly selected same-company active manager', async () => {
   const { actions, calls } = loadActions();
   await actions.createEmployeeDirectoryRecord({ ...draft, managerId });
-  const create = calls.find(({ name }) => name === 'create_employee_directory_record_with_work_schedule_times');
+  const create = calls.find(({ name }) => name === 'create_employee_directory_record_with_profile_extras');
   assert.ok(create);
   assert.equal(create.args.p_manager_id, managerId);
 });
@@ -63,7 +63,7 @@ test('active Directory create preserves an explicitly selected same-company acti
 test('Directory edit uses the current reporting link rather than a stale draft', async () => {
   const { actions, calls } = loadActions();
   await actions.updateEmployeeDirectoryRecord({ ...draft, personId, personVersion: 2, detailVersion: 2 });
-  const update = calls.find(({ name }) => name === 'update_employee_directory_record_with_work_schedule_times');
+  const update = calls.find(({ name }) => name === 'update_employee_directory_record_with_profile_extras');
   assert.ok(update);
   assert.equal(update.args.p_manager_id, managerId);
 });
