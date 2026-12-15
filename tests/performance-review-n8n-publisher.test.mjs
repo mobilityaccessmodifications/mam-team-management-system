@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 function invoke(argv, stdin = '', scenario = null) {
-  const p = spawnSync('/usr/bin/python3', ['-B', `${ROOT}tests/performance-review-n8n-publisher-fixture.py`], {cwd: ROOT, env: {PATH: '/usr/bin:/bin'}, input: JSON.stringify({argv, stdin, scenario}), encoding: 'utf8', timeout: scenario === 'native-journal-fifo' ? 2000 : 30000});
+  const p = spawnSync('/usr/bin/python3', ['-B', `${ROOT}tests/performance-review-n8n-publisher-fixture.py`], {cwd: ROOT, env: {PATH: '/usr/bin:/bin'}, input: JSON.stringify({argv, stdin, scenario}), encoding: 'utf8', timeout: 30000});
+  assert.ifError(p.error);
   assert.equal(p.status, 0, p.stderr);
   const result = JSON.parse(p.stdout);
   assert.equal(result.missingEntrypoint, false, 'finite publisher public main exists');
@@ -205,6 +206,8 @@ test('native journal rejects symbolic links and FIFO paths without blocking or a
     const result = invoke(['stage', '--parent-stage'], '', scenario);
     assert.equal(result.exit, 2); assert.equal(result.retryExit, 2);
     assert.deepEqual(result.calls, []);
+    assert.equal(result.native.configLoads, 0);
     assert.equal(result.native.stickyLock, true);
+    if (scenario === 'native-journal-fifo') assert.equal(result.native.nonblockingFifoOpen, true);
   }
 });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { actorId, capabilities, deferred, flush, loadModule } from './helpers/unified-role-harness.mjs';
 import { loadActions, personId } from './helpers/directory-action-harness.mjs';
-function homeFixture({ configured = true, user = { id: actorId }, authError = null, authThrows = false, rpc } = {}) {
+function homeFixture({ configured = true, user = { id: actorId }, authError = null, authThrows = false, rpc, accountsReport = {data:false,error:null,status:200} } = {}) {
   const calls = [];
   let authCalls = 0;
   const { default: Home } = loadModule('src/app/page.tsx', {
@@ -17,7 +17,11 @@ function homeFixture({ configured = true, user = { id: actorId }, authError = nu
       }},
       rpc: (name, args) => {
         calls.push({name,args});
-        assert.ok(['get_portal_role_capabilities', 'can_view_subscription_review_calendar'].includes(name));
+        if (name === 'can_view_accounts_employee_report') {
+          assert.equal(args, undefined);
+          return Promise.resolve(accountsReport);
+        }
+        assert.ok(['get_portal_role_capabilities', 'can_view_subscription_review_calendar'].includes(name), `Unexpected RPC ${name}`);
         return rpc ? rpc(name, args) : Promise.resolve({data:name === 'get_portal_role_capabilities' ? [capabilities('account')] : false,error:null,status:200});
       },
     })},
@@ -26,10 +30,10 @@ function homeFixture({ configured = true, user = { id: actorId }, authError = nu
   return {calls, authCalls: () => authCalls, load: params => Home({searchParams:Promise.resolve(params ?? {view:'leave',section:'balance'})})};
 }
 
-test('server page authenticates once and starts independent canonical role and calendar reads together', async () => {
-  const role = deferred(), calendar = deferred();
+test('server page authenticates once and starts independent canonical role, calendar and accounts report reads together', async () => {
+  const role = deferred(), calendar = deferred(), accountsReport = deferred();
   const row = capabilities('account');
-  const h = homeFixture({rpc:name => name === 'get_portal_role_capabilities' ? role.promise : calendar.promise});
+  const h = homeFixture({rpc:name => name === 'get_portal_role_capabilities' ? role.promise : calendar.promise, accountsReport:accountsReport.promise});
   let settled = false;
   const loading = h.load().finally(() => {settled = true;});
   await flush();
@@ -37,17 +41,22 @@ test('server page authenticates once and starts independent canonical role and c
   assert.deepEqual(h.calls,[
     {name:'get_portal_role_capabilities',args:{p_person_id:null}},
     {name:'can_view_subscription_review_calendar',args:undefined},
+    {name:'can_view_accounts_employee_report',args:undefined},
   ]);
   assert.equal(settled,false);
   calendar.resolve({data:true,error:null,status:200});
   await flush();
   assert.equal(settled,false);
   role.resolve({data:[{...row,untrusted_extra:'Discard this field'}],error:null,status:200});
+  await flush();
+  assert.equal(settled,false);
+  accountsReport.resolve({data:false,error:null,status:200});
   const tree = await loading;
   assert.equal(tree.type,'LeaveDemo');
   assert.deepEqual(tree.props.actorCapabilities,row);
   assert.equal(tree.props.authActorId,actorId);
   assert.equal(tree.props.canViewSubscriptionReviewCalendar,true);
+  assert.equal(tree.props.canViewAccountsReport,false);
   assert.deepEqual(tree.props.initialNavigation,{view:'leave',section:'balance',requestId:undefined,peopleSection:undefined});
   assert.equal(h.authCalls(),1);
 });

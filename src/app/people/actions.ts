@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { requirePortalRoleActor } from "@/lib/portal-role-access";
 import { ORDINARY_PORTAL_ROLES, type OrdinaryPortalRole, type PortalRole } from "@/lib/portal-role-capabilities";
 import { createPortalAccount } from "@/app/accounts/actions";
-import { requireEmployeeTeam } from "@/lib/employee-teams";
+import { automaticReporting, requireEmployeeTeam } from "@/lib/employee-teams";
 import { revalidatePath } from "next/cache";
 
 import {
@@ -161,7 +161,7 @@ async function resolveTeamManagerDefault(
 ): Promise<EmployeeTeamManagerDefault> {
   const { data, error } = await supabase.rpc("get_employee_team_manager_default", {
     p_company_key: companyKey,
-    p_team_name: teamName,
+    p_team_name: companyKey === "equipsy" ? "Equipsy" : teamName,
   });
   if (error || !data || typeof data !== "object" || Array.isArray(data)) {
     throw new DirectoryInputError("Team Manager could not be checked. Refresh and try again.");
@@ -521,24 +521,21 @@ export async function createEmployeeDirectoryRecord(
     if (values.p_is_active) {
       if (!values.p_started_date) throw new DirectoryInputError("A start date is required for a new active employee.");
     }
-    if (values.p_manager_id !== null) {
+    const automatic = automaticReporting(values.p_company_key, values.p_team_name);
+
+    if (!automatic && values.p_manager_id !== null) {
       const manager = await findEmployeeDirectoryRecord(supabase, values.p_manager_id);
-      const warehouseDefault = values.p_company_key === "equipsy" && values.p_team_name === "Warehouse"
-        ? await resolveTeamManagerDefault(supabase, "equipsy", "Warehouse") : null;
-      const isConfiguredWarehouseManager = warehouseDefault && !("error" in warehouseDefault)
-        && warehouseDefault.status === "valid"
-        && manager.personId === warehouseDefault.managerId;
-      if (manager.personId !== values.p_manager_id || !manager.isActive
-        || (manager.company !== values.p_company_key && !isConfiguredWarehouseManager)) {
+      if (manager.personId !== values.p_manager_id || !manager.isActive || manager.company !== values.p_company_key) {
         throw new DirectoryInputError("Choose a valid manager and try again.");
       }
     } else {
       const configured = await resolveTeamManagerDefault(supabase, values.p_company_key, values.p_team_name);
-      if (configured.status === "invalid") {
-        throw new DirectoryInputError("The configured Team Manager is not available. Choose a valid manager before saving.");
+      if (configured.status === "invalid" || (automatic && configured.status !== "valid")) {
+        throw new DirectoryInputError(automatic ? "The configured Team Manager is not available." : "The configured Team Manager is not available. Choose a valid manager before saving.");
       }
+      if (automatic) directoryValues.p_manager_id = configured.managerId;
     }
-    let { data, error } = await supabase.rpc("create_employee_directory_record_with_profile_extras", {
+    const { data, error } = await supabase.rpc("create_employee_directory_record_with_profile_extras", {
       ...directoryValues,
       p_sort_order: 0,
     });
@@ -617,7 +614,17 @@ export async function updateEmployeeDirectoryRecord(
       return { record };
     }
     directoryValues.p_manager_id = currentRecord.managerId;
-    let { data, error } = await supabase.rpc("update_employee_directory_record_with_profile_extras", {
+    const automatic = automaticReporting(values.p_company_key, values.p_team_name);
+    const transferring = currentRecord.company !== values.p_company_key || currentRecord.teamName !== values.p_team_name;
+    if (values.p_is_active && (transferring || !currentRecord.isActive)
+      && (automatic || automaticReporting(currentRecord.company, currentRecord.teamName))) {
+      const configured = await resolveTeamManagerDefault(supabase, values.p_company_key, values.p_team_name);
+      if (configured.status === "invalid" || (automatic && configured.status !== "valid")) {
+        throw new DirectoryInputError("The configured Team Manager is not available.");
+      }
+      if (configured.managerId !== currentRecord.personId) directoryValues.p_manager_id = configured.managerId;
+    }
+    const { data, error } = await supabase.rpc("update_employee_directory_record_with_profile_extras", {
       ...directoryValues,
       p_person_id: inputValue.personId,
       p_expected_person_version: version(inputValue.personVersion),

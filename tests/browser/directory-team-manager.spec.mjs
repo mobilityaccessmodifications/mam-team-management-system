@@ -13,7 +13,8 @@ async function openCreate(page, query = '') {
   await page.getByRole('button', { name: 'Add employee', exact: true }).click();
   await page.getByLabel('First name', { exact: false }).fill('Synthetic new starter');
   await page.getByLabel('Job title', { exact: false }).fill('Coordinator');
-  await page.getByLabel('Team', { exact: false }).selectOption('Warehouse');
+  await page.getByLabel(/^Location/).selectOption('hq');
+  await page.getByLabel('Team', { exact: false }).selectOption(['&managerState=missing', '&managerState=invalid'].includes(query) ? 'Minor' : 'Warehouse');
   await page.getByLabel('Employment type', { exact: false }).selectOption('full_time');
   await page.locator('input[name=startedDate]').fill('2026-10-08');
 }
@@ -23,6 +24,7 @@ for (const width of [390, 1280]) test(`Team Manager ${width}px default display a
   const manager = page.getByLabel('Reports to', { exact: true });
   await expect(manager.locator('option:checked')).toHaveText('Team Manager: Morgan Synthetic');
   await expect(manager).toHaveValue('');
+  await expect(manager).toBeDisabled();
   await page.getByRole('button', { name: 'Create employee', exact: true }).click();
   await expect.poll(() => page.evaluate(() => directoryCalls.filter(call => call.method === 'create').length)).toBe(1);
   expect(await page.evaluate(() => directoryCalls[0].input.managerId)).toBeNull();
@@ -31,7 +33,8 @@ for (const width of [390, 1280]) test(`Team Manager ${width}px default display a
   await page.getByRole('button', { name: 'Add employee', exact: true }).click();
   await page.getByLabel('First name', { exact: false }).fill('Synthetic override');
   await page.getByLabel('Job title', { exact: false }).fill('Coordinator');
-  await page.getByLabel('Team', { exact: false }).selectOption('Warehouse');
+  await page.getByLabel(/^Location/).selectOption('hq');
+  await page.getByLabel('Team', { exact: false }).selectOption('Minor');
   await page.getByLabel('Employment type', { exact: false }).selectOption('full_time');
   await page.locator('input[name=startedDate]').fill('2026-10-08');
   await manager.selectOption('10000000-0000-4000-8000-000000000004');
@@ -55,11 +58,11 @@ test('Team Manager invalid configuration blocks create until an explicit valid m
   await page.getByRole('button', { name: 'Create employee', exact: true }).click();
   await expect.poll(() => page.evaluate(() => directoryCalls.length)).toBe(1);
 });
-test('Team Manager company switch fences a delayed response and clears the old explicit selection', async ({ page }) => {
+test('Equipsy Warehouse ignores a delayed MAM response and locks the company manager', async ({ page }) => {
   await openCreate(page, '&managerState=held');
-  await page.getByLabel('Reports to').selectOption('10000000-0000-4000-8000-000000000004');
+  await expect(page.getByLabel('Reports to')).toBeDisabled();
   await page.locator('form').getByLabel('Company', { exact: false }).selectOption('equipsy');
-  await page.getByLabel('Team', { exact: false }).selectOption('Equipsy');
+  await expect(page.getByLabel('Reports to')).toBeDisabled();
   await expect(page.getByLabel('Reports to').locator('option:checked')).toHaveText('Team Manager: Casey Synthetic');
   await page.evaluate(() => window.releaseOldTeamManager());
   await expect(page.getByLabel('Reports to').locator('option:checked')).toHaveText('Team Manager: Casey Synthetic');
@@ -68,5 +71,5 @@ test('Team Manager company switch fences a delayed response and clears the old e
   await page.getByRole('button', { name: 'Create employee', exact: true }).click();
   await expect.poll(() => page.evaluate(() => directoryCalls.length)).toBe(1);
   expect(await page.evaluate(() => ({ company: directoryCalls[0].input.company, team: directoryCalls[0].input.teamName, parent: directoryCalls[0].input.managerId })))
-    .toEqual({ company: 'equipsy', team: 'Equipsy', parent: null });
+    .toEqual({ company: 'equipsy', team: 'Warehouse', parent: null });
 });

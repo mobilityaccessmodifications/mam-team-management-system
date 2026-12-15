@@ -4,12 +4,14 @@ import { fixture, employee } from './openclaw-v3-fixture.mjs';
 
 for (const employmentType of ['full_time', 'part_time', 'casual']) {
   for (const leaveType of employmentType === 'casual' ? ['Unpaid leave'] : ['Annual leave', 'Unpaid leave']) {
-    test(`${employmentType} ${leaveType}: requests with under 14 days notice may be prepared`, async () => {
+    test(`${employmentType} ${leaveType}: requests around the former 14-day notice threshold may be prepared`, async () => {
       const f = fixture();
       f.setRows([{ ...employee(), employmentType }]);
-      for (const startDate of ['2026-09-21', '2026-09-24', '2026-10-04', '2026-10-05']) {
-        const r = await f.call(f.packet('prepare', { leaveType, startDate, endDate: startDate, employeeNote: 'Synthetic employee note' }));
-        assert.equal(r.status, 200);
+      for (const [startDate, endDate = startDate] of [
+        ['2026-09-21'], ['2026-09-24'], ['2026-10-04', '2026-10-05'], ['2026-10-05'],
+      ]) {
+        const r = await f.call(f.packet('prepare', { leaveType, startDate, endDate, employeeNote: 'Synthetic employee note' }));
+        assert.equal(r.status, 200, `${startDate} to ${endDate}`);
         assert.equal(r.body.code, 'prepared');
       }
       assert.equal(f.writes(), 0);

@@ -429,6 +429,7 @@ const client = {
   },
   async rpc(name, args) {
     calls.push({ module: 'supabase', name, args: [args] });
+    if (name === 'can_view_accounts_employee_report_for_preview' && args?.p_person_id) return { data: false, error: null };
     if (name === 'list_my_employee_check_in_tasks' || name === 'list_employee_check_in_tasks_for_preview') {
       const id = name === 'list_employee_check_in_tasks_for_preview' ? args.p_person_id : actorPersonId;
       const allowed = id ? outcomeFor(id).capabilities.can_view_check_in_workspace : actorCapabilities.can_view_check_in_workspace;

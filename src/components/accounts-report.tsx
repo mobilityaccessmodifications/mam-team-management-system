@@ -45,14 +45,18 @@ export function AccountsReport({ onOpenEmployeeProfile }: { onOpenEmployeeProfil
   const [team, setTeam] = useState("All");
   const [source, setSource] = useState("All");
   const [reportView, setReportView] = useState<"directory" | "payroll">("directory");
-  async function load() {
-    setLoading(true);
-    const result = await fetchAccountsReport();
-    if ("error" in result) { setError(result.error); setRows([]); }
-    else { setError(""); setRows(result.rows); }
-    setLoading(false);
-  }
-  useEffect(() => { void load(); }, []);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchAccountsReport().then((result) => {
+      if (cancelled) return;
+      if ("error" in result) { setError(result.error); setRows([]); }
+      else { setError(""); setRows(result.rows); }
+    }).catch(() => {
+      if (!cancelled) { setError("Unable to load accounts report."); setRows([]); }
+    }).finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [revision]);
   const teams = useMemo(() => [...new Set(rows.map((row) => row.team).filter(Boolean))].sort(), [rows]);
   const visible = useMemo(() => rows.filter((row) =>
     (company === "All" || row.company === company)
@@ -75,7 +79,7 @@ export function AccountsReport({ onOpenEmployeeProfile }: { onOpenEmployeeProfil
     <header className={styles.heading}>
       <div><h2>Accounts Report</h2><p>Live active employee details from People Hub · No timesheets or payroll amounts are imported.</p></div>
       <div className={styles.actions}>
-        <button type="button" onClick={() => void load()} disabled={loading}><RefreshCcw size={15} /> Refresh</button>
+        <button type="button" onClick={() => { setLoading(true); setRevision((value) => value + 1); }} disabled={loading}><RefreshCcw size={15} /> Refresh</button>
         <button type="button" onClick={exportCsv} disabled={loading || !visible.length}><Download size={15} /> Export CSV</button>
       </div>
     </header>
