@@ -66,12 +66,16 @@ for(const event of ['leave-reminder','team-birthday']) test(event,()=>{
   assert.equal(out.outcome,'send'); assert.equal(out.deliveryRecipient,'manager@example.test'); assert.equal(out.ccRecipients,'');
   if (event === 'team-birthday') assert.equal(out.emailSubject, '[MAM] Team birthday reminder: Test Employee');
 });
-test('deduplicates sent event and fails closed without a manager',()=>{
+test('deduplicates sent submission',()=>{
   const state={};
   confirmDelivery(run('leave-submitted',{},state),[{json:{statusCode:202}}],state);
   const out=run('leave-submitted',{},state);
   assert.equal(out.outcome,'duplicate'); assert.equal(out.actualRecipient,'careers@mobilityaccess.com.au,manager@example.test');
-  assert.equal(run('leave-submitted',{managerEmail:null}).outcome,'rejected');
+});
+test('cancellations and scheduled manager notices require a manager work address',()=>{
+  for (const event of ['leave-cancelled','leave-reminder','team-birthday']) {
+    assert.equal(run(event,{managerEmail:null}).outcome,'rejected');
+  }
 });
 test('conditional approval reminder explains the leave balance condition',()=>{
   const out=run('leave-reminder',{status:'Approved – pending leave balance'});

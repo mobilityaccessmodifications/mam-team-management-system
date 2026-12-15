@@ -123,7 +123,7 @@ try {
     || (snapshot.hours !== null && !Number.isFinite(snapshot.hours))
     || (snapshot.status === 'check_balance' && snapshot.hours !== null))) return reject('leave-balance');
   const employeeDelivery = body.audience === 'employee' || ['leave-approved', 'leave-declined', 'leave-conditionally-approved'].includes(body.event);
-  const managerDelivery = ['leave-submitted', 'leave-cancelled', 'leave-reminder', 'team-birthday'].includes(body.event);
+  const managerDelivery = ['leave-cancelled', 'leave-reminder', 'team-birthday'].includes(body.event);
   if (employeeDelivery && employeeEmails.length === 0) return reject('employee-email');
   if (managerDelivery && managers.length === 0) return reject('manager-email');
   const reviewers = [...new Set([...managers, HR])].filter((email) => !employeeEmails.includes(email));
