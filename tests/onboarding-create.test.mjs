@@ -9,7 +9,7 @@ const personId = '10000000-0000-4000-8000-000000000001';
 function fixture({ startDate = '2020-01-01', workEmail = 'work@example.test', personalEmail = 'home@example.test', accountFails = false } = {}) {
   const calls = [];
   const lifecycle = [];
-  const created = { personId, personVersion: 1 };
+  const created = { personId, personVersion: 1, workStation: '' };
   const client = { rpc: async (name) => {
     calls.push(name);
     if (name === 'get_employee_team_manager_default') return { data: { status: 'missing', managerId: null, managerName: '' }, error: null };
@@ -24,14 +24,14 @@ function fixture({ startDate = '2020-01-01', workEmail = 'work@example.test', pe
     'next/cache': { revalidatePath: () => {} },
     '@/lib/portal-role-capabilities': loadModule('src/lib/portal-role-capabilities.ts'),
     '@/lib/portal-role-access': loadModule('src/lib/portal-role-access.ts', { '@/lib/supabase/server': { createClient: async () => client } }),
-    '@/lib/employee-teams': { requireEmployeeTeam: (value) => value },
+    '@/lib/employee-teams': loadModule('src/lib/employee-teams.ts'),
     '@/lib/employee-directory': { requireEmployeeDirectoryManager: async () => ({ supabase: client }), findEmployeeDirectoryRecord: async () => created },
     '@/lib/organisation-directory': {},
     '@/lib/supabase/admin': {},
     '@/lib/portal-account-status': {},
     '@/app/accounts/actions': { createPortalAccount: account },
   })[id] ?? require(id), mod, mod.exports);
-  const input = { firstName:'Synthetic',lastName:'Employee',workEmail,personalEmail,phone:'',positionTitle:'Tester',teamName:'Operation & Accounts',managerId:null,country:'',address:'',dateOfBirth:'',startedDate:startDate,scheduledEmploymentEndDate:'',workingWeekdays:null,workingDayTimes:[],archiveReason:'',employmentType:'full_time',laptopSupplied:'',laptopId:'',mouseId:'',keyboardId:'',assetTags:[],company:'mam',isActive:true };
+  const input = { location:'hq',timesheetEntries:'deputy',workStation:'',firstName:'Synthetic',lastName:'Employee',workEmail,personalEmail,phone:'',positionTitle:'Tester',teamName:'Operation & Accounts',managerId:null,country:'',address:'',dateOfBirth:'',startedDate:startDate,scheduledEmploymentEndDate:'',workingWeekdays:null,workingDayTimes:[],archiveReason:'',employmentType:'full_time',laptopSupplied:'',laptopId:'',mouseId:'',keyboardId:'',assetTags:[],company:'mam',isActive:true };
   return { ...mod.exports, input, calls, lifecycle };
 }
 test('creating employee provisions unprivileged login with work email and keeps password out of result', async () => {
@@ -53,7 +53,7 @@ test('active directory employee can be created without email and without a porta
   const f = fixture({ workEmail: '', personalEmail: '' });
   const result = await f.createEmployeeDirectoryRecord(f.input);
   assert.equal(result.record.personId, personId);
-  assert.ok(f.calls.includes('create_employee_directory_record_with_work_schedule_times'));
+  assert.ok(f.calls.includes('create_employee_directory_record_with_profile_extras'));
   assert.ok(!f.calls.some((call) => typeof call === 'object'));
   assert.match(result.warning, /without a portal account/i);
 });

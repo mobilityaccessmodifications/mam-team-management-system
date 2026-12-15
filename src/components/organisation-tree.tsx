@@ -507,13 +507,16 @@ function measureNode(
     };
   }
 
-  const effectiveLayout = branchLayouts[node.id]
+  const splitReports = useDefault && children.length > 6 && children.every(child => child.mode === "leaf")
+    && (node.company === "equipsy" || /^warehouse (lead|manager)$/i.test(node.position.trim()));
+  const effectiveLayout = splitReports ? "grouped" : branchLayouts[node.id]
     ?? (chartLayout === "default" ? defaultBranchLayout(node) : chartLayout);
 
   if (effectiveLayout === "grouped") {
     const groupsByKey = new Map<string, MeasuredNode[]>();
-    for (const child of children) {
-      const key = useDefault && isMinorModsLeader(node)
+    for (const [index, child] of children.entries()) {
+      const key = splitReports ? String(Math.floor(index / Math.ceil(children.length / 2)))
+        : useDefault && isMinorModsLeader(node)
         ? minorRoleGroup(child.node.position)
         : normalise(child.node.position || companyLabels[child.node.company]) || "other";
       const group = groupsByKey.get(key) ?? [];
@@ -1121,6 +1124,7 @@ export function OrganisationTree({
       if (companyFilter === "mam" || companyFilter === "equipsy") {
         return profile.company === companyFilter;
       }
+      if (companyFilter === "warehouse") return profile.company === "mam" && /^warehouse (lead|manager)$/i.test(profile.position.trim());
       const searchable = normalise(`${profile.name} ${profile.position}`);
       return searchable.includes(companyFilter);
     });

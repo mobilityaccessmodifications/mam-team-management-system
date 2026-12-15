@@ -84,7 +84,7 @@ test('A to B to A and close/reopen cannot reuse an old same-Team response', asyn
 });
 test('a valid explicit selection survives a delayed default preview but is reset after a company or Team switch', async () => {
   const held = deferred(); const ui = fixture(() => held.promise);
-  ui.create(); ui.change('teamName','Warehouse'); ui.select().props.onChange({ target: { value: majorManager } }); ui.render();
+  ui.create(); ui.change('teamName','Minor'); ui.select().props.onChange({ target: { value: majorManager } }); ui.render();
   held.resolve({ status: 'valid', managerId: warehouseManager, managerName: 'Warehouse Synthetic' }); await ui.settle();
   assert.equal(ui.select().props.value, majorManager); await ui.submit(); assert.equal(ui.mutations[0].managerId, majorManager);
   ui.change('teamName','Major'); assert.equal(ui.props().editor.draft.managerId, null);
@@ -93,10 +93,10 @@ test('a valid explicit selection survives a delayed default preview but is reset
 });
 test('missing config is visibly unassigned while invalid config and pending lookup require a valid override', async () => {
   const missing = fixture(async () => ({ status: 'missing', managerId: null, managerName: '' }));
-  missing.create(); missing.change('teamName','Warehouse'); await missing.settle();
+  missing.create(); missing.change('teamName','Minor'); await missing.settle();
   assert.match(text(missing.select()), /saved unassigned/); await missing.submit(); assert.equal(missing.mutations[0].managerId, null);
   for (const response of [{ status: 'invalid', managerId: null, managerName: '' }, { error: 'Team Manager could not be checked.' }]) {
-    const ui = fixture(async () => response); ui.create(); ui.change('teamName','Warehouse'); await ui.settle();
+    const ui = fixture(async () => response); ui.create(); ui.change('teamName','Minor'); await ui.settle();
     await ui.submit(); assert.equal(ui.mutations.length, 0);
     assert.equal(nodes(ui.tree()).find(node => node.type === 'button' && node.props.type === 'submit').props.disabled, true);
     ui.change('managerId',majorManager); await ui.submit(); assert.equal(ui.mutations.length, 1);

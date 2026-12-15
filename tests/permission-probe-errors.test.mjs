@@ -438,10 +438,13 @@ entrypointTests({
 });
 entrypointTests({
   ...directory, action: "listEmployeeDirectoryRecordsForManager",
-  responses: { list_employee_directory_records_with_work_schedule_times: [], list_employee_check_in_contract_classifications: [] },
+  responses: { list_employee_directory_records_with_work_schedule_times: [], list_employee_check_in_contract_classifications: [], list_employee_directory_locations: [], list_employee_directory_profile_extras: [], list_employee_work_stations: [] },
   protectedCalls: [
     { name: "list_employee_directory_records_with_work_schedule_times", args: { p_include_archived: true } },
     { name: "list_employee_check_in_contract_classifications", args: undefined },
+    { name: "list_employee_directory_locations", args: undefined },
+    { name: "list_employee_directory_profile_extras", args: undefined },
+    { name: "list_employee_work_stations", args: undefined },
   ],
   success: [],
 });

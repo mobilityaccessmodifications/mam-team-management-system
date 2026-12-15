@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 import { draft, personId, loadActions } from './helpers/directory-action-harness.mjs';
 const lockError = { code: '55000', message: 'Onboarding credential delivery in progress', details: 'private fixture detail', hint: 'private fixture hint' };
 const lockMessage = 'This employee record is protected while onboarding credential delivery is in progress or awaiting administrator review. No changes were saved.';
-const updateInput = { ...draft, personId, personVersion: 1, detailVersion: 1 };
+const updateInput = { ...draft, positionTitle: 'Updated coordinator', personId, personVersion: 1, detailVersion: 1 };
 
 if (process.env.MAM_FLIGHT_FIXTURE !== '1') test('locked Directory update returns an actionable safe failure without any follow-up writes', async () => {
   const { actions, calls } = loadActions({ dbError: lockError });
@@ -40,8 +40,8 @@ if (process.env.MAM_FLIGHT_FIXTURE === '1') {
       const { actions, calls } = loadActions({ readErrorAt });
       assert.deepEqual(await actions[method](updateInput), { committed: true, personId, error: 'Employee details were saved, but the saved record could not be loaded. Refresh the directory before trying again. Do not create the employee again.' });
       assert.deepEqual(calls.map(call => call.name), method === 'createEmployeeDirectoryRecord'
-        ? ['get_employee_team_manager_default', 'create_employee_directory_record_with_work_schedule_times']
-        : ['update_employee_directory_record_with_work_schedule_times', 'set_employee_check_in_contract_classification']);
+        ? ['get_employee_team_manager_default', 'create_employee_directory_record_with_profile_extras']
+        : ['update_employee_directory_record_with_profile_extras', 'set_employee_check_in_contract_classification']);
     }
   });
   test('known committed directory and role mutations retain their discriminator if revalidation fails', async () => {
@@ -83,15 +83,15 @@ if (process.env.MAM_FLIGHT_FIXTURE === '1') {
       const locked = loadActions({ dbError: lockError });
       assert.deepEqual(await locked.actions[method](updateInput), { error: lockMessage });
       assert.deepEqual(locked.calls.map(call => call.name), method === 'createEmployeeDirectoryRecord'
-        ? ['get_employee_team_manager_default', 'create_employee_directory_record_with_work_schedule_times']
-        : ['update_employee_directory_record_with_work_schedule_times']);
+        ? ['get_employee_team_manager_default', 'create_employee_directory_record_with_profile_extras']
+        : ['update_employee_directory_record_with_profile_extras']);
       const denied = loadActions({ dbError: { code: '40001', message: 'private version detail' } });
       assert.deepEqual(await denied.actions[method](updateInput), { error: 'This record has changed. Refresh it, then try again.' });
       const unknown = loadActions({ dbError: { code: 'XX000', message: 'private manager provider detail', details: 'synthetic-secret' } });
       assert.deepEqual(await unknown.actions[method](updateInput), { error: generic });
       assert.deepEqual(unknown.calls.map(call => call.name), method === 'createEmployeeDirectoryRecord'
-        ? ['get_employee_team_manager_default', 'create_employee_directory_record_with_work_schedule_times']
-        : ['update_employee_directory_record_with_work_schedule_times']);
+        ? ['get_employee_team_manager_default', 'create_employee_directory_record_with_profile_extras']
+        : ['update_employee_directory_record_with_profile_extras']);
     }
     const roleDenied = loadActions({ roleAccess: false });
     assert.deepEqual(await roleDenied.actions.updateEmployeeDirectoryRole({ personId, role: 'manager', expectedRole: 'employee' }), { error: 'Only a Super Admin can change roles.' });

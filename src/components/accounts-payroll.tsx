@@ -133,7 +133,7 @@ export function AccountsPayroll({ employees, onOpenEmployeeProfile }: {
   employees: AccountsReportRow[];
   onOpenEmployeeProfile?: (id: string) => void;
 }) {
-  const [weekStart, setWeekStart] = useState(() => monday(new Date()));
+  const [weekStart, selectWeek] = useState(() => monday(new Date()));
   const [data, setData] = useState<AccountsPayrollWeek | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -142,10 +142,14 @@ export function AccountsPayroll({ employees, onOpenEmployeeProfile }: {
   const [team, setTeam] = useState("All");
   const [status, setStatus] = useState("All");
   const [reload, setReload] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
+  function setWeekStart(next: string) {
     setLoading(true);
     setError("");
+    if (next === weekStart) setReload((value) => value + 1);
+    else selectWeek(next);
+  }
+  useEffect(() => {
+    let cancelled = false;
     void fetchAccountsPayrollWeek(weekStart).then((response) => {
       if (cancelled) return;
       if ("error" in response) { setError(response.error); setData(null); }
@@ -177,7 +181,7 @@ export function AccountsPayroll({ employees, onOpenEmployeeProfile }: {
       <button type="button" onClick={() => setWeekStart(addDays(weekStart,-7))}>Previous week</button>
       <button type="button" onClick={() => setWeekStart(monday(new Date()))}>This week</button>
       <button type="button" onClick={() => setWeekStart(addDays(weekStart,7))}>Next week</button>
-      <button type="button" onClick={() => setReload((x) => x+1)}>Refresh</button>
+      <button type="button" onClick={() => setWeekStart(weekStart)}>Refresh</button>
       <button type="button" onClick={exportCsv} disabled={loading || !rows.length}>Export payroll CSV</button>
     </div>
     <p className={styles.weekLabel}>{weekStart} to {addDays(weekStart,6)} · Monday–Sunday · {rows.length} employees</p>

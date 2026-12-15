@@ -282,6 +282,15 @@ if scenario and scenario.startswith('native-'):
     assert not journal_path.exists()
     if scenario == 'native-journal-fifo':
         os.mkfifo(journal_path, 0o600)
+        original_open = os.open
+
+        def open_fifo_checked(path, flags, *args, **kwargs):
+            if isinstance(path, (str, bytes, os.PathLike)) and Path(os.fsdecode(path)).name == journal_path.name:
+                assert flags & os.O_NONBLOCK, 'FIFO journal must be opened without blocking'
+                native_metrics['nonblockingFifoOpen'] = True
+            return original_open(path, flags, *args, **kwargs)
+
+        os.open = open_fifo_checked
     if scenario == 'native-journal-symlink':
         target = journal_path.with_name(journal_path.name + '.synthetic-target')
         target.write_text('synthetic protected bytes\n')

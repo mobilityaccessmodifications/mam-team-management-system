@@ -33,7 +33,9 @@ function deferredClient() {
 }
 
 test('Overseas employment survives list and single-record projections without paid entitlement', async () => {
-  const client = { rpc: async (name) => ({ data: name === 'list_employee_check_in_contract_classifications' ? [] : [{ ...row, employment_type: 'overseas', has_paid_leave_entitlement: false }], error: null }) };
+  const client = { rpc: async (name) => ({ data: /^((list_employee_directory_records)|(get_employee_directory_record))_with_/.test(name)
+    ? [{ ...row, employment_type: 'overseas', has_paid_leave_entitlement: false }]
+    : name.startsWith('list_') ? [] : name === 'get_employee_directory_profile_extras' ? [{ timesheet_entries: 'deputy', expected_weekly_hours: null }] : null, error: null }) };
   const records = await directory.exports.listEmployeeDirectoryRecordsWithClient(client);
   const record = await directory.exports.findEmployeeDirectoryRecord(client, personId);
   for (const projected of [records[0], record]) {
@@ -50,7 +52,14 @@ test('directory list and single-record reads fetch contract types concurrently',
     const { client, pending } = deferredClient();
     const result = load(client);
     await new Promise((resolve) => setImmediate(resolve));
-    assert.deepEqual([...pending.keys()].sort(), [recordRpc, 'list_employee_check_in_contract_classifications'].sort());
+    const related = recordRpc.startsWith('list_')
+      ? ['list_employee_directory_locations', 'list_employee_directory_profile_extras', 'list_employee_work_stations']
+      : ['get_employee_directory_location', 'get_employee_directory_profile_extras', 'get_employee_work_station'];
+    assert.deepEqual([...pending.keys()].sort(), [recordRpc, 'list_employee_check_in_contract_classifications', ...related].sort());
+    for (const name of related) {
+      const value = name.startsWith('list_') ? [] : name.endsWith('extras') ? [{ timesheet_entries: 'deputy', expected_weekly_hours: null }] : null;
+      pending.get(name)({ data: value, error: null });
+    }
     pending.get('list_employee_check_in_contract_classifications')({ data: [{ person_id: personId, contract_type: 'permanent' }], error: null });
     pending.get(recordRpc)({ data, error: null });
     const records = await result;

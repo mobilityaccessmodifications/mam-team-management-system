@@ -4,6 +4,11 @@ import test from 'node:test';
 import { actionFixture, capabilities, deferred, flush, hooksHarness, loadModule, nodes, targetId, text } from './helpers/unified-role-harness.mjs';
 const secondId = '11000000-0000-4000-8000-000000000003';
 const component = (tree,name) => nodes(tree).find(node => node.type === name || node.type?.name === name);
+function workSchedule(tree) {
+  const tasks = component(tree, 'PeopleOperationsDemo').props.renderCheckInTasks();
+  return component(tasks, 'CheckInTasks').props.scheduleContent.props;
+}
+
 function portal({ contactFailure = false, capabilityResult, targetRole = 'admin', decision, workspace, grants = {}, scheduleMutation, organisationMutation, organisationLoad, accountsLoad, contactMutation } = {}) {
   const hooks = hooksHarness(React), timers = new Map(), calls = [];
   let timerId = 0, role = targetRole;
@@ -23,7 +28,7 @@ function portal({ contactFailure = false, capabilityResult, targetRole = 'admin'
     '@/app/work-schedule/actions': { requestEmployeeWorkScheduleChange:async input=>{calls.push(['schedule-mutation',input]);return await scheduleMutation?.promise ?? {ok:true};}, reviewEmployeeWorkScheduleChange:async input=>{calls.push(['schedule-review',input]);return {ok:true};}, loadEmployeeWorkScheduleWorkspace: async id => { calls.push(['schedule',id]); return {ok:true,workspace:{activePersonId:id ?? null,isProfilePreview:Boolean(id)}}; } },
     '@/app/leave/actions': { getLeaveWorkspaceData: async id => { calls.push(['leave',id]); return {...baseWorkspace(id),...workspace?.(id)}; }, decideLeaveRequest: async () => typeof decision === 'function' ? await decision() : await decision?.promise },
   };
-  for (const name of ['brand-mark','leave-priority-controls','check-in-register','check-in-workspace','check-in-tasks','work-schedule-workflow','self-profile-menu','leave-attachment-list','leave-request-dialog']) overrides['@/components/'+name] = new Proxy({}, { get: (_,key) => key });
+  for (const name of ['apps-landing','brand-mark','leave-priority-controls','check-in-register','check-in-workspace','check-in-tasks','work-schedule-workflow','self-profile-menu','leave-attachment-list','leave-request-dialog']) overrides['@/components/'+name] = new Proxy({}, { get: (_,key) => key });
   overrides['@/components/ui/use-dialog-focus'] = { useDialogFocus() {} };
   const mod = loadModule('src/components/leave-demo.tsx', overrides);
   const props = { actorCapabilities:capabilities('system_admin',null),isAdmin:true,isNonRosterSystemAdmin:true,canViewEmployeeDirectory:true,canViewOrganisation:true,canChangeEmployeeView:true,canViewSubscriptions:true,canManageSubscriptions:true,canManageSubscriptionCredentials:true,canManageSubscriptionCredentialGrants:true,canManageAnalyticsApi:true,canViewTeamCalendar:true,checkInResources:{canApproveEmploymentDecisions:true} };
@@ -33,6 +38,14 @@ function portal({ contactFailure = false, capabilityResult, targetRole = 'admin'
     calls, props, render,
     setRole(value) { role = value; },
     async settle() { for (let i=0;i<6;i++) { render(); for (const [id,fn] of [...timers]) { timers.delete(id); fn(); } await flush(); } return render(); },
+    openLeave(section) {
+      const nav = component(render(), 'nav');
+      const leave = nodes(nav).find(node => node.type === 'button' && text(component(node, 'b')) === 'Leave');
+      assert.ok(leave, 'Leave navigation is available');
+      leave.props.onClick();
+      component(render(), 'LeaveView').props.onSection(section);
+      return render();
+    },
     select(id) { let t = render(); nodes(t).find(n => n.type==='button' && /Change profile/.test(n.props['aria-label'] ?? '')).props.onClick(); t = render(); nodes(t).find(n => n.type==='button' && String(n.props.className).includes('profilePickerOption') && text(n).includes(id === secondId ? 'Synthetic B' : 'Synthetic A')).props.onClick(); return render(); },
   };
 }
@@ -56,7 +69,7 @@ test('directory epoch invalidation releases owned busy state while late decision
   const workspace=id=>({requests:[{id:id+'-request',personId:id,employee:'Synthetic',company:'mam',leaveType:'Annual leave',startDate:'2026-10-12',endDate:'2026-10-12',days:1,status:'Pending',submittedAt:'2026-10-01T00:00:00Z',canDecide:true}]});
   const ui=portal({decision:()=>++decisions===1?decision.promise:newDecision.promise,workspace});await ui.settle();ui.select(targetId);let tree=await ui.settle();
   const invalidate=component(tree,'PeopleOperationsDemo').props.renderEmployeeDirectory.props.onRecordsChanged;
-  component(tree,'HomeView').props.onNavigate('leave','approvals');tree=ui.render();const saving=component(tree,'LeaveView').props.onDecision('Approved');
+  tree=ui.openLeave('approvals');const saving=component(tree,'LeaveView').props.onDecision('Approved');
   assert.equal(component(ui.render(),'LeaveView').props.busy,true);await invalidate();tree=await ui.settle();
   assert.equal(component(tree,'LeaveView').props.busy,false);
   const newer=component(tree,'LeaveView').props.onDecision('Approved');assert.equal(component(ui.render(),'LeaveView').props.busy,true);
@@ -68,9 +81,9 @@ test('removing the active directory profile releases its pending mutation state 
   const workspace=id=>({requests:[{id:String(id)+'-request',personId:id,employee:'Synthetic',company:'mam',leaveType:'Annual leave',startDate:'2026-10-12',endDate:'2026-10-12',days:1,status:'Pending',submittedAt:'2026-10-01T00:00:00Z',canDecide:true}]});
   const ui=portal({targetRole:'manager',decision,workspace,organisationLoad:rows=>({data:removed?rows.filter(row=>row.id!==targetId):rows,error:null})});
   await ui.settle();ui.select(targetId);let tree=await ui.settle();const reload=component(tree,'PeopleOperationsDemo').props.renderEmployeeDirectory.props.onRecordsChanged;
-  component(tree,'HomeView').props.onNavigate('leave','approvals');tree=ui.render();const saving=component(tree,'LeaveView').props.onDecision('Approved');
+  tree=ui.openLeave('approvals');const saving=component(tree,'LeaveView').props.onDecision('Approved');
   removed=true;await reload();tree=await ui.settle();assert.equal(component(tree,'PeopleOperationsDemo').props.activeProfile.accessRole,'system_admin');
-  component(tree,'HomeView').props.onNavigate('leave','approvals');tree=ui.render();assert.equal(component(tree,'LeaveView').props.busy,false);
+  tree=ui.openLeave('approvals');assert.equal(component(tree,'LeaveView').props.busy,false);
   decision.resolve({id:targetId+'-request'});await saving;assert.equal(component(ui.render(),'LeaveView').props.busy,false);
 });
 test('promoted Admin preview loads every operational panel independently of private contact failure', async () => {
@@ -103,11 +116,11 @@ test('same-target reselect reloads promoted capabilities; pending transition cle
 test('late A leave decision cannot replace B selection, clear B busy state or start an A refresh', async () => {
   const decision = deferred();
   const workspace = id => ({requests:[{id:id+'-request',personId:id,employee:id===secondId?'Synthetic B':'Synthetic A',company:'mam',leaveType:'Annual leave',startDate:'2026-10-12',endDate:'2026-10-12',days:1,status:'Pending',submittedAt:'2026-10-01T00:00:00Z',canDecide:true,canCancel:false,canAttach:false}]});
-  const ui = portal({targetRole:'manager',decision,workspace}); await ui.settle(); ui.select(targetId); let tree = await ui.settle();
-  component(tree,'HomeView').props.onNavigate('leave','approvals'); tree = ui.render();
+  const ui = portal({targetRole:'manager',decision,workspace}); await ui.settle(); ui.select(targetId); await ui.settle();
+  let tree = ui.openLeave('approvals');
   const saving = component(tree,'LeaveView').props.onDecision('Approved');
-  ui.select(secondId); tree = await ui.settle();
-  component(tree,'HomeView').props.onNavigate('leave','approvals'); tree = ui.render();
+  ui.select(secondId); await ui.settle();
+  tree = ui.openLeave('approvals');
   const before = ui.calls.filter(([name])=>name==='leave').length;
   decision.resolve({id:targetId+'-request'}); await saving; tree = ui.render();
   assert.equal(component(tree,'LeaveView').props.selectedId,secondId+'-request');
@@ -117,8 +130,8 @@ test('late A leave decision cannot replace B selection, clear B busy state or st
 test('Admin preview retains manual balance management while Account cannot inherit stale balance authority',async()=>{
   for(const role of ['admin','account']){
     const ui=portal({targetRole:role,workspace:()=>({priority:{canManageBalances:true,people:[]}})});
-    await ui.settle();ui.select(targetId);let tree=await ui.settle();
-    component(tree,'HomeView').props.onNavigate('leave','balance');tree=ui.render();
+    await ui.settle();ui.select(targetId);await ui.settle();
+    const tree=ui.openLeave('balance');
     const controls=component(component(tree,'LeaveView').props.balanceContent,'LeavePriorityControls');
     assert.equal(Boolean(controls),role==='admin');
   }
@@ -130,7 +143,7 @@ test('Account preview uses comparison-only payroll and no other-owner write cont
   assert.equal(people.renderEmployeeDirectory.type,'EmployeeTeamDirectory');
   assert.equal(component(people.renderCheckInTasks(),'CheckInTasks').props.previewPersonId,targetId);
   assert.ok(!people.renderAccounts && !people.renderAssetRegister && !people.renderSubscriptionRegister);
-  component(tree,'HomeView').props.onNavigate('leave','balance'); tree = ui.render();
+  tree = ui.openLeave('balance');
   const leave = component(tree,'LeaveView').props;
   assert.equal(leave.canReview,false); assert.equal(leave.canViewAllLeave,true);
   const importer = component(leave.balanceContent,'PayrollBalanceImporter');
@@ -168,8 +181,8 @@ test('Team member and Account keep allowed Tasks without requesting check-in rev
   }
 });
 test('an old A work-schedule callback cannot dispatch after B becomes active',async()=>{
-  const ui=portal({targetRole:'manager'});await ui.settle();ui.select(targetId);let tree=await ui.settle();
-  const oldRequest=component(tree,'HomeView').props.workSchedule.props.onRequest;
+  const ui=portal({targetRole:'manager'});await ui.settle();ui.select(targetId);const tree=await ui.settle();
+  const oldRequest=workSchedule(tree).onRequest;
   ui.select(secondId);await ui.settle();
   const result=await oldRequest(['monday'],[],'synthetic change');
   assert.equal(result.ok,false);
@@ -177,25 +190,25 @@ test('an old A work-schedule callback cannot dispatch after B becomes active',as
 });
 for (const returnToA of [false, true]) test(`retired payroll completion cannot dispatch or replace the current leave scope returnToA=${returnToA}`, async () => {
   const workspace = id => ({ requests: [{ id:id+'-request',personId:id,employee:'Synthetic',company:'mam',leaveType:'Annual leave',startDate:'2026-10-12',endDate:'2026-10-12',days:1,status:'Pending',submittedAt:'2026-10-01T00:00:00Z',canDecide:true }] });
-  const ui = portal({ workspace }); await ui.settle(); ui.select(targetId); let tree = await ui.settle();
-  component(tree,'HomeView').props.onNavigate('leave','balance'); tree=ui.render();
+  const ui = portal({ workspace }); await ui.settle(); ui.select(targetId); await ui.settle();
+  let tree = ui.openLeave('balance');
   const retired = component(component(tree,'LeaveView').props.balanceContent,'PayrollBalanceImporter').props.onSaved;
   ui.select(secondId); await ui.settle(); if (returnToA) { ui.select(targetId); await ui.settle(); }
   const before=ui.calls.length; await retired(); tree=ui.render();
   assert.equal(ui.calls.length,before,'retired callback must not start a read or claim current load ownership');
   const expected=returnToA?targetId:secondId;
   assert.equal(component(tree,'PeopleOperationsDemo').props.activeProfile.id,expected);
-  component(tree,'HomeView').props.onNavigate('leave','requests'); tree=ui.render();
+  tree=ui.openLeave('requests');
   assert.deepEqual(component(tree,'LeaveView').props.requests.map(r=>r.personId),[expected]);
   await component(tree,'LeaveView').props.onBalancesSaved();
   assert.deepEqual(ui.calls.slice(before).filter(([name])=>name==='leave'),[['leave',expected]],'current completion still refreshes its own scope');
 });
 test('retired work-schedule refresh cannot start an A read after B selection',async()=>{
-  const ui=portal(); await ui.settle(); ui.select(targetId); let tree=await ui.settle();
-  const retired=component(tree,'HomeView').props.workSchedule.props.onRefresh;
+  const ui=portal(); await ui.settle(); ui.select(targetId); const tree=await ui.settle();
+  const retired=workSchedule(tree).onRefresh;
   ui.select(secondId); await ui.settle(); const before=ui.calls.length;
   await retired(); assert.equal(ui.calls.length,before);
-  await component(ui.render(),'HomeView').props.workSchedule.props.onRefresh();
+  await workSchedule(ui.render()).onRefresh();
   assert.deepEqual(ui.calls.slice(before).filter(([name])=>name==='schedule'),[['schedule',secondId]]);
 });
 for (const switchProfile of [false,true]) test(`organisation update completion retains its post-refresh scope switchProfile=${switchProfile}`,async()=>{
@@ -323,11 +336,12 @@ test('Accounts waits for a current allowed capability response before loading an
 test('own workspace withholds privileged modules until refreshed capabilities succeed',async()=>{
   const response=deferred(),ui=portal({capabilityResult:()=>response.promise});
   let tree=await ui.settle();
+  assert.ok(component(tree,'AppsLanding'));
   const before=ui.calls.filter(([name])=>name==='accounts').length;
   await component(tree,'PeopleOperationsDemo').props.renderEmployeeDirectory.props.onRecordsChanged();
   tree=await ui.settle();
   assert.equal(component(tree,'PeopleOperationsDemo'),undefined);
-  assert.equal(component(tree,'HomeView'),undefined);
+  assert.equal(component(tree,'AppsLanding'),undefined);
   assert.equal(ui.calls.filter(([name])=>name==='accounts').length,before);
   response.resolve({ok:true,capabilities:capabilities('system_admin',null)});
   tree=await ui.settle();

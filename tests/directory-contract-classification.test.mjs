@@ -38,7 +38,7 @@ function loadActions({ classificationError = null } = {}) {
       requireEmployeeDirectoryManager: async () => ({ supabase }),
       findEmployeeDirectoryRecord: async (_client, id) => id === managerId
         ? { personId: managerId, company: 'mam', isActive: true }
-        : { personId: id, contractType: '' },
+        : { personId: id, contractType: '', workStation: '' },
       listEmployeeDirectoryRecordsForManager: async () => [],
     },
     '@/lib/organisation-directory': { getOrganisationPersonWorkEmailForMember: async () => null },
@@ -56,7 +56,7 @@ const draft = {
   positionTitle: 'Coordinator', teamName: 'Operation & Accounts', managerId, country: '', address: '', dateOfBirth: '',
   startedDate: '2026-10-05', scheduledEmploymentEndDate: '', workingWeekdays: null, workingDayTimes: [], archiveReason: '',
   employmentType: 'full_time', contractType: '', laptopSupplied: '', laptopId: '', mouseId: '', keyboardId: '', assetTags: [],
-  company: 'mam', isActive: true,
+  company: 'mam', isActive: true, location: 'hq', timesheetEntries: 'deputy', workStation: '',
 };
 
 test('Overseas employment passes through create and update server actions unchanged', async () => {
@@ -79,7 +79,7 @@ test('contract type is optional in the employee creation form', () => {
 test('creating an employee without a contract type makes no second write', async () => {
   const { actions, calls } = loadActions();
   const result = await actions.createEmployeeDirectoryRecord(draft);
-  assert.deepEqual(result, { record: { personId, contractType: '' } });
+  assert.deepEqual(result, { record: { personId, contractType: '', workStation: '' } });
   assert.ok(!calls.some((call) => call.name === 'set_employee_check_in_contract_classification'));
 });
 
@@ -99,5 +99,5 @@ test('a failed contract-type write after create or update returns the saved reco
 test('a successful contract-type write returns no warning', async () => {
   const { actions } = loadActions();
   const updated = await actions.updateEmployeeDirectoryRecord({ ...draft, contractType: 'permanent', personId, personVersion: 1, detailVersion: 1 });
-  assert.deepEqual(updated, { record: { personId, contractType: '' } });
+  assert.deepEqual(updated, { record: { personId, contractType: '', workStation: '' } });
 });

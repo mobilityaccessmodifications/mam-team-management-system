@@ -10,7 +10,7 @@ export const draft = {
   positionTitle: 'Coordinator', teamName: 'Operation & Accounts', managerId: null, country: '', address: '', dateOfBirth: '',
   startedDate: '2026-10-05', scheduledEmploymentEndDate: '', workingWeekdays: null, workingDayTimes: [], archiveReason: '',
   employmentType: 'full_time', contractType: '', laptopSupplied: '', laptopId: '', mouseId: '', keyboardId: '', assetTags: [],
-  company: 'mam', isActive: true,
+  company: 'mam', isActive: true, location: 'hq', timesheetEntries: 'deputy', workStation: '',
 };
 export function loadActions({ dbError = null, authError = null, transportError = null, roleAccess = true, readErrorAt = 0, revalidateError = null, teamManagerError = null, teamManagerDefault = { status: 'missing', managerId: null, managerName: '' }, managerRecord = null, sourceRoot = process.cwd() } = {}) {
   const calls = [];

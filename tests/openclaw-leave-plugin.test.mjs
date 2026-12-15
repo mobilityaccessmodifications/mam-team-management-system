@@ -3,7 +3,7 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { fixture as bridgeFixture } from './openclaw-v3-fixture.mjs';
+import { employee, fixture as bridgeFixture } from './openclaw-v3-fixture.mjs';
 
 const root = new URL("../integrations/openclaw-leave/", import.meta.url);
 const source = readFileSync(new URL("index.js", root), "utf8");
@@ -202,19 +202,25 @@ test("needs_input and failed delivery never restore an older draft", async () =>
   }
 });
 
-test("real notice rejection reaches the model and cannot confirm an older summary", async () => {
+test("real leave type rejection reaches the model and cannot confirm an older summary", async () => {
   const backend = bridgeFixture();
-  const blocked = (await backend.call(backend.packet('prepare', { leaveType: 'Annual leave', startDate: '2026-09-24' }))).body;
-  assert.equal(blocked.code, 'needs_input');
-  let reject = false;
-  const f = fixture({ prepare: (packet, prepared) => reject ? blocked : prepared(packet) });
+  backend.setRows([{ ...employee(), employmentType: 'casual' }]);
+  let blocked;
+  const f = fixture({ prepare: async (packet, prepared) => {
+    if (packet.payload.leaveType === 'Unpaid leave') return prepared(packet);
+    const response = await backend.call(backend.packet('prepare', packet.payload));
+    blocked = response.body;
+    assert.equal(response.status, 200);
+    return blocked;
+  } });
   await f.start();
   await f.tool().execute('eligible', params);
   assert.equal(f.sent.length, 1);
-  reject = true;
-  const result = await f.tool().execute('short-notice-edit', { ...params, startDate: '2026-09-24' });
+  const result = await f.tool().execute('ineligible-leave-edit', { ...params, leaveType: 'Annual leave' });
+  assert.equal(blocked?.code, 'needs_input');
+  assert.deepEqual(blocked.missing, ['leaveType']);
   assert.deepEqual(JSON.parse(result.content[0].text), blocked);
-  assert.match(result.content[0].text, /please speak to your manager/);
+  assert.match(result.content[0].text, /Ask whether the employee wants Unpaid leave instead/);
   assert.equal(f.sent.length, 1, 'No blocked-request summary is sent');
   await f.dispatch(f.event());
   assert.equal(f.calls.filter(p => p.operation === 'confirm').length, 0);

@@ -18,6 +18,16 @@ const node = (id, position, children = [], extra = {}) => ({ id, name: `Example 
 const members = (role, count, parent) => Array.from({length: count}, (_, i) => node(`${role}-${i}`, role, [], { reportsTo: parent }));
 const teams = ['Scheduling', 'Trades', 'Estimating', 'Admin'].map((name, i) => node(`team-${i}`, '', members(['Scheduler', 'Installer', 'Estimator', 'Administrator'][i], [3,6,4,3][i], `team-${i}`), { name: `${name} team`, kind: 'org_unit', reportsTo: 'leader' }));
 const leader = node('leader', 'Minor Mods Team Leader', [...teams, node('empty', '', [], {name: 'CSO team', kind: 'org_unit'})]);
+test('large reporting branches keep every direct report in two compact columns', () => {
+  for (const [company, position, count] of [['mam', 'Warehouse Lead', 9], ['equipsy', 'Team Leader', 14]]) {
+    const reports = members('Synthetic', count, 'lead').map((entry, i) => ({ ...entry, company, position: `Role ${i}` }));
+    const layout = layoutForest([node('lead', position, reports, { company })], new Set(), {});
+    const cards = layout.nodes.filter(card => card.node.reportsTo === 'lead');
+    assert.equal(cards.length, count);
+    assert.equal(new Set(cards.map(card => card.x)).size, 2);
+    assert.equal(new Set(cards.map(card => `${card.x},${card.y}`)).size, count);
+  }
+});
 test('Minor default shows four ordered vertical columns without altering reporting records', () => {
   const original = JSON.stringify(leader);
   const layout = layoutForest([leader], new Set(), {});

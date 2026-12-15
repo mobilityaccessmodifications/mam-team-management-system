@@ -23,7 +23,7 @@ function editorHarness(role = 'employee', mode = 'edit', canManageRoles = true, 
     if (id === 'react') return react;
     if (id === '@/app/people/actions') return { updateEmployeeDirectoryRole: async (input) => { calls.push(input); return committed ? {committed:true,personId:input.personId,error:'Role was saved, but the directory could not be refreshed.'} : input.role; } };
     if (id.endsWith('.css')) return new Proxy({}, { get: (_, key) => key });
-    if (id === '@/lib/employee-teams') return { EMPLOYEE_TEAMS: [] };
+    if (id === '@/lib/employee-teams') return loadModule('src/lib/employee-teams.ts');
     if (id.startsWith('@/lib/portal-role')) return loadModule('src/'+id.slice(2)+'.ts');
     if (id.startsWith('@/')) return {};
     return require(id);
