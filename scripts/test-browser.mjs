@@ -18,6 +18,8 @@ import { archivePreflightFixture, archivePreflightInput } from "../tests/helpers
 const sourceRoot = realpathSync(process.argv[2] ?? process.cwd());
 const allowUnmatchedContact = process.argv.includes("--allow-unmatched-contact");
 const browserArgs = process.argv.slice(3).filter(argument => argument !== "--allow-unmatched-contact");
+const browserIdleTimeoutMs = 180_000;
+const browserForceKillTimeoutMs = 5_000;
 if (browserArgs.includes("--pass-with-no-tests")) throw new Error("The primary browser group must run actual tests");
 if (allowUnmatchedContact && (!browserArgs.includes("--grep") || browserArgs.some(argument => argument.endsWith(".spec.mjs")))) {
   throw new Error("Unmatched contact allowance requires a title-only primary filter");
@@ -118,14 +120,20 @@ try {
   });
   // Keep Playwright's per-test deadlines. Limit silence across the whole suite.
   let idleTimer;
+  let forceKillTimer;
   let stalled = false;
   function markProgress() {
+    if (stalled) return;
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
       stalled = true;
       console.error("No browser test output for 180 seconds. Stopping Playwright.");
       child.kill("SIGTERM");
-    }, 180_000);
+      forceKillTimer = setTimeout(() => {
+        console.error("Playwright did not stop after SIGTERM. Sending SIGKILL.");
+        child.kill("SIGKILL");
+      }, browserForceKillTimeoutMs);
+    }, browserIdleTimeoutMs);
   }
   child.stdout.pipe(process.stdout, { end: false });
   child.stdout.on("data", markProgress);
@@ -135,6 +143,7 @@ try {
     process.exitCode = stalled ? 1 : code ?? 1;
   } finally {
     clearTimeout(idleTimer);
+    clearTimeout(forceKillTimer);
     child.stdout.off("data", markProgress);
   }
   if (process.exitCode === 0) {

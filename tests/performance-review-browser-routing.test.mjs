@@ -86,6 +86,26 @@ test('primary browser run resets the idle limit on progress and fails a stalled 
   assert.deepEqual(state.cleanup, ['server', 'scratch']);
 });
 
+test('primary browser run escalates when the child ignores SIGTERM', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const signals = [];
+  const state = standardPorts([], child => {
+    child.kill = signal => {
+      signals.push(signal);
+      if (signal === 'SIGKILL') child.emit('exit', null, signal);
+    };
+    queueMicrotask(() => {
+      t.mock.timers.tick(180_001);
+      t.mock.timers.tick(5_001);
+    });
+  });
+  const result = await execute('scripts/test-browser.mjs', state.ports, {}, [root.replace(/\/$/, '')]);
+  assert.deepEqual(signals, ['SIGTERM', 'SIGKILL']);
+  assert.equal(result.process.exitCode, 1);
+  assert.equal(state.spawned.length, 1);
+  assert.deepEqual(state.cleanup, ['server', 'scratch']);
+});
+
 test('performance fixture accepts TMPDIR absent and uses canonical portable temporary root', async () => {
   const sentinel = new Error('inert mkdtemp boundary reached');
   const observed = [];
