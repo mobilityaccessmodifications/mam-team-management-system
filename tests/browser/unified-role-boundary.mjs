@@ -264,7 +264,18 @@ const handlers = {
     listEmployeeDirectoryRoles: () => ({ ...roleById }), getOrganisationPersonWorkEmail: id => `${personFor(id).role}@example.test`,
   },
   '@/app/accounts/actions': { listPortalAccounts: () => [] },
-  '@/app/leave/actions': { getLeaveWorkspaceData: leaveWorkspace },
+  '@/app/leave/actions': {
+    getLeaveWorkspaceData(id, mode) {
+      const workspace = leaveWorkspace(id);
+      if (mode === 'register') delete workspace.priority;
+      return workspace;
+    },
+    getLeaveWorkspacePriority(id) {
+      const { priority, availableLeaveTypes, requests } = leaveWorkspace(id);
+      priority.requests = requests.map(({ id, canAttach, fullDayHours }) => ({ id, canAttach, fullDayHours }));
+      return { priority, availableLeaveTypes };
+    },
+  },
   '@/app/work-schedule/actions': { loadEmployeeWorkScheduleWorkspace: previewPersonId => {
     const id = previewPersonId ?? actorPersonId;
     return { ok: true, workspace: {

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import * as filePromises from 'node:fs/promises';
 import ts from 'typescript';
 
@@ -14,7 +15,7 @@ async function execute(file, ports, environment = {}, args = [], entry = true) {
   const filename = path.join(root, file);
   const source = (await readFile(filename, 'utf8')).replaceAll('import.meta.url', JSON.stringify(pathToFileURL(filename).href));
   const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
-  const processPort = Object.assign(new EventEmitter(), { argv: ['node', entry ? filename : 'inert-import', ...args], execPath: 'node', env: environment, cwd: () => root.replace(/\/$/, ''), exitCode: undefined });
+  const processPort = Object.assign(new EventEmitter(), { argv: ['node', entry ? filename : 'inert-import', ...args], execPath: 'node', env: environment, cwd: () => root.replace(/\/$/, ''), exitCode: undefined, stdout: new PassThrough() });
   ports.onProcess?.(processPort);
   const exports = {};
   await new AsyncFunction('require', 'exports', 'process', output)(name => {
@@ -23,7 +24,7 @@ async function execute(file, ports, environment = {}, args = [], entry = true) {
   }, exports, processPort);
   return { exports, process: processPort };
 }
-function standardPorts(exits = [0, 0, 0]) {
+function standardPorts(exits = [0, 0, 0], runPrimary) {
   const spawned = [], cleanup = [], builds = [];
   const server = { listen(_port, host, callback) { assert.equal(host, '127.0.0.1'); callback(); }, address: () => ({ port: 12345 }), close(callback) { cleanup.push('server'); callback(); } };
   const actionResult = { ok: true };
@@ -39,7 +40,9 @@ function standardPorts(exits = [0, 0, 0]) {
     'node:child_process': { spawn(command, args, options) {
       spawned.push({ command, args, options });
       const child = new EventEmitter();
-      queueMicrotask(() => child.emit('exit', exits[spawned.length - 1] ?? 0));
+      child.stdout = new PassThrough();
+      if (runPrimary && spawned.length === 1) runPrimary(child);
+      else queueMicrotask(() => child.emit('exit', exits[spawned.length - 1] ?? 0));
       return child;
     } },
     '../tests/browser/unified-role-build.mjs': { buildUnifiedRoleFixture: async () => {} },
@@ -55,6 +58,31 @@ test('standard browser caller runs primary, contact, then dedicated performance 
   assert.equal(result.process.exitCode, 0);
   assert.deepEqual(state.spawned.map(item => item.args[0]), ['node_modules/@playwright/test/cli.js', 'tests/browser/contact-lifetime-runner.mjs', 'tests/browser/performance-review-runner.mjs']);
   assert.equal(state.spawned[2].options.env.MAM_BROWSER_SOURCE_ROOT, root.replace(/\/$/, ''));
+  assert.deepEqual(state.cleanup, ['server', 'scratch']);
+});
+
+test('primary browser run resets the idle limit on progress and fails a stalled run', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const signals = [];
+  const state = standardPorts([], child => {
+    child.kill = signal => { signals.push(signal); child.emit('exit', null, signal); };
+    queueMicrotask(() => {
+      t.mock.timers.tick(150_000);
+      child.stdout.write('Running case 178\n');
+      t.mock.timers.tick(150_000);
+      if (!signals.length) child.stdout.write('Running case 269\n');
+      t.mock.timers.tick(180_001);
+      if (!signals.length) child.emit('exit', 0);
+    });
+  });
+  const result = await execute('scripts/test-browser.mjs', state.ports, {}, [root.replace(/\/$/, '')]);
+  assert.deepEqual(signals, ['SIGTERM']);
+  // Stream reads can return one chunk or several, depending on the Node version.
+  const chunks = [];
+  for (let chunk; (chunk = result.process.stdout.read()) !== null;) chunks.push(chunk);
+  assert.equal(Buffer.concat(chunks).toString(), 'Running case 178\nRunning case 269\n');
+  assert.equal(result.process.exitCode, 1);
+  assert.equal(state.spawned.length, 1);
   assert.deepEqual(state.cleanup, ['server', 'scratch']);
 });
 

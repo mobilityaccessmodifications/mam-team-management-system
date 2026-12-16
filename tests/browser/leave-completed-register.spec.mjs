@@ -35,6 +35,23 @@ async function selectProfile(page, role) {
   await expect(group(page)).toBeVisible();
 }
 
+test('register stays usable during a delayed balance read and ignores a stale failure after a profile change', async ({ page }) => {
+  await open(page);
+  await page.evaluate(id => window.unifiedRoleFixture.holdNext('getLeaveWorkspacePriority', id), ids.manager);
+  await selectProfile(page, 'manager');
+  await expect.poll(() => page.evaluate(() => window.unifiedRoleFixture.pendingKeys())).toContain(`getLeaveWorkspacePriority:${ids.manager}`);
+  expect((await counts(page)).All).toBe((await snapshot(page, ids.manager)).requests.length);
+  await tab(page, 'Completed').click();
+  await expect(rows(page).first()).toBeVisible();
+  await selectProfile(page, 'employee');
+  const employee = await snapshot(page, ids.employee);
+  await expect.poll(async () => (await counts(page)).All).toBe(employee.requests.length);
+  await page.evaluate(id => window.unifiedRoleFixture.rejectPending('getLeaveWorkspacePriority', id), ids.manager);
+  await tab(page, 'All').click();
+  await expect(page.getByText(/Leave balances and team requests are temporarily unavailable/)).toHaveCount(0);
+  expect((await counts(page)).All).toBe(employee.requests.length);
+});
+
 for (const width of [390, 1440]) test(`completed register actual filter search sort page and selection at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 1000 });
   await open(page);
