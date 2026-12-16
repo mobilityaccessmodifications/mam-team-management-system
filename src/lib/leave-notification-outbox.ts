@@ -47,7 +47,7 @@ export async function dispatchLeaveNotificationOutbox(requestId: string | null =
       const employees = emailList(payload.employeeEmails ?? payload.employeeEmail);
       const managers = emailList(payload.managerEmail);
       const copies = split ? ["reviewers", ...(employees.length ? ["employee"] : [])] : ["shared"];
-      const outboundPayload = { ...payload };
+      const { reviewCcEmail, ...outboundPayload } = payload;
       // Legacy queued rows may contain a balance snapshot. Balances are now
       // People Hub-only and must never cross the email webhook boundary.
       delete outboundPayload.leaveBalance;
@@ -63,19 +63,23 @@ export async function dispatchLeaveNotificationOutbox(requestId: string | null =
           expected.push("careers@mobilityaccess.com.au");
         }
         const recipients = [...new Set(expected)].sort();
+        const expectedCc = audience === "reviewers" && payload.company === "mam" && typeof reviewCcEmail === "string"
+          && !recipients.includes(reviewCcEmail) && !employees.includes(reviewCcEmail) ? reviewCcEmail : "";
         try {
           if (!recipients.length) throw new Error("missing_recipient");
           const response = await fetch(target.url, {
             method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15_000),
             headers: { "Content-Type": "application/json", "X-MAM-Notification-Secret": target.secret },
             body: JSON.stringify({ ...outboundPayload, ...(split ? { audience } : {}),
+              ...(expectedCc ? { reviewCcEmail: expectedCc } : {}),
               ...(split && !legacySplit ? { legacyEventKey } : {}),
               eventKey, employeeNote: bodyNote(payload.employeeNote), managerNote: bodyNote(payload.managerNote) }),
           });
           const receipt = await response.json();
           const actual = emailList(receipt.actualRecipients ?? receipt.actualRecipient);
           delivered = response.ok && receipt.ok === true && (receipt.sent === true || receipt.alreadySent === true)
-            && receipt.eventKey === eventKey && JSON.stringify(actual) === JSON.stringify(recipients) && delivered;
+            && receipt.eventKey === eventKey && JSON.stringify(actual) === JSON.stringify(recipients)
+            && (!split || (receipt.actualCcRecipients ?? "") === expectedCc) && delivered;
         } catch { delivered = false; /* Keep the durable event retryable; never log its payload. */ }
       }
       try {

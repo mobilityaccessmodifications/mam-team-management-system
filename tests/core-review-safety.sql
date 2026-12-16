@@ -84,6 +84,51 @@ end $$;
 rollback to savepoint leave_submission_recipients;
 select pg_temp.set_test_actor('10000000-0000-4000-8000-000000000004');
 
+savepoint warehouse_submission_cc;
+do $$
+declare
+  employee uuid := (select id from public.profiles where login_name='coreemployee');
+  reviewer uuid := (select id from public.profiles where login_name='coreadmin');
+  other_reviewer uuid := (select id from public.profiles where login_name='coreothermanager');
+  request_id uuid;
+  claim record;
+begin
+  insert into private.performance_review_final_recipients(slot,auth_user_id,person_id)
+    values ('penny',reviewer,reviewer);
+  insert into private.leave_approval_grants(reviewer_user_id,scope_kind,reviewer_label,priority)
+    values (other_reviewer,'global','Penny',100);
+  update private.employee_directory_details set team_name='Warehouse' where person_id=employee;
+  select * into strict claim from public.claim_leave_notification_outbox((select id from core_request),1);
+  assert not (claim.payload ? 'reviewCcEmail'), 'An earlier non-Warehouse submission keeps its recipients';
+
+  select id into strict request_id from public.submit_my_leave_request('Unpaid leave','2030-12-16','2030-12-16',null,null,'Synthetic employee note');
+  update private.employee_directory_details set team_name='Major' where person_id=employee;
+  select * into strict claim from public.claim_leave_notification_outbox(request_id,1);
+  assert claim.payload->>'reviewCcEmail'='coreadmin@example.test',
+    'Warehouse CC follows the configured Penny account when another reviewer uses the display label';
+
+  update private.employee_directory_details set team_name='Warehouse' where person_id=employee;
+  update public.internal_org_people set company_key='equipsy' where id=employee;
+  select id into strict request_id from public.submit_my_leave_request('Unpaid leave','2030-12-17','2030-12-17',null,null,'Synthetic employee note');
+  select * into strict claim from public.claim_leave_notification_outbox(request_id,1);
+  assert not (claim.payload ? 'reviewCcEmail'), 'Equipsy Warehouse does not gain the MAM CC';
+
+  update public.internal_org_people set company_key='mam' where id=employee;
+  update private.employee_directory_details set work_email=null,personal_email='penny.personal@example.test'
+    where person_id=reviewer;
+  select id into strict request_id from public.submit_my_leave_request('Unpaid leave','2030-12-18','2030-12-18',null,null,'Synthetic employee note');
+  select * into strict claim from public.claim_leave_notification_outbox(request_id,1);
+  assert not (claim.payload ? 'reviewCcEmail'), 'A missing Penny work address leaves the usual review route available';
+
+  update private.employee_directory_details set work_email='coreadmin@example.test' where person_id=reviewer;
+  update private.leave_approval_grants set revoked_at=clock_timestamp(),revoked_by=reviewer
+    where reviewer_user_id=reviewer and scope_kind='global';
+  select id into strict request_id from public.submit_my_leave_request('Unpaid leave','2030-12-19','2030-12-19',null,null,'Synthetic employee note');
+  select * into strict claim from public.claim_leave_notification_outbox(request_id,1);
+  assert not (claim.payload ? 'reviewCcEmail'), 'A reviewer with the same label cannot replace a revoked Penny grant';
+end $$;
+rollback to savepoint warehouse_submission_cc;
+
 -- Real RPC entry points reject before unbounded duration calculation, even
 -- when the caller bypasses the form and Server Action.
 do $$ declare signature text; start_date date; end_date date; begin
