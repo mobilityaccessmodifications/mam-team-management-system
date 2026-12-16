@@ -6,6 +6,10 @@ import ts from "typescript";
 const personId = "97000000-0000-4000-8000-000000000001";
 const actorId = "97000000-0000-4000-8000-000000000002";
 const requestId = "97000000-0000-4000-8000-000000000003";
+const calendarOnlyId = "97000000-0000-4000-8000-000000000004";
+const ordinaryId = "97000000-0000-4000-8000-000000000005";
+const balancePendingStatus = "Approved – pending leave balance";
+const priorityWarning = "Leave balances and team requests are temporarily unavailable.";
 const loadError = "Leave records could not be loaded. Refresh and try again.";
 const paidTypes = ["Annual leave", "Sick leave", "Carer's leave", "Unpaid leave"];
 const compiled = ts.transpileModule(readFileSync("src/app/leave/actions.ts", "utf8"), {
@@ -30,9 +34,10 @@ function workspace({
   preview = false, company = "mam", employmentType = "overseas",
   paid = employmentType === "full_time" || employmentType === "part_time",
   policyPersonId = personId, policyData, policyError = null,
-  tradeSchoolData = [], tradeSchoolError = null,
+  tradeSchoolData = [], tradeSchoolError = null, tradeSchoolReject = false,
   priorityData = { people: [], requests: [], pendingBalanceCalendarIds: [] },
-  priorityError = null, previewAllowed = true, authenticated = true, coreError = null,
+  priorityError = null, priorityReject = false, previewAllowed = true, authenticated = true, coreError = null,
+  waitingRows = false, rejectCalendar = false,
 } = {}) {
   const calls = [];
   let authCalls = 0;
@@ -43,6 +48,13 @@ function workspace({
     status: "Pending", submitted_at: "2026-10-02T00:00:00Z", assigned_reviewer_label: null,
     can_decide: false, can_cancel: false, can_attach: false, employee_note: null, manager_note: null,
   };
+  const waiting = { ...record, leave_type_label: "Annual leave", status: balancePendingStatus, can_decide: true };
+  const records = waitingRows ? [waiting, { ...record, id: ordinaryId, status: "Approved" }] : [record];
+  const calendarRows = waitingRows ? [
+    { ...waiting, team_name: "Synthetic team", status: "Pending" },
+    { ...waiting, team_name: "Synthetic team", id: calendarOnlyId },
+    { ...record, team_name: "Synthetic team", id: ordinaryId, status: "Approved" },
+  ] : [];
   const client = {
     auth: { async getUser() {
       authCalls++;
@@ -52,18 +64,28 @@ function workspace({
       calls.push({ name, args });
       if (name === "can_change_employee_view") return { data: previewAllowed, error: null };
       if (name === "get_leave_workspace_for_preview") return {
-        data: { requests: [record], attachments: [], can_review_leave: false, can_view_all_leave: false, is_truncated: false },
+        data: { requests: records, attachments: [], can_review_leave: false, can_view_all_leave: false, is_truncated: false },
         error: coreError,
       };
-      if (name === "list_leave_workspace_requests") return { data: [record], error: coreError };
+      if (name === "list_leave_workspace_requests") return { data: records, error: coreError };
       if (name === "get_my_leave_entitlement_policy" || name === "get_selected_employee_leave_entitlement_policy") return {
         data: policyData === undefined
           ? [{ person_id: policyPersonId, employment_type: employmentType, has_paid_leave_entitlement: paid }]
           : policyData,
         error: policyError,
       };
-      if (name === "get_leave_priority_workspace") return { data: priorityData, error: priorityError };
-      if (name === "list_trade_school_leave_entitlements") return { data: tradeSchoolData, error: tradeSchoolError };
+      if (name === "get_leave_priority_workspace") {
+        if (priorityReject) throw new Error("Synthetic priority transport rejection");
+        return { data: priorityData, error: priorityError };
+      }
+      if (name === "list_trade_school_leave_entitlements") {
+        if (tradeSchoolReject) throw new Error("Synthetic trade school transport rejection");
+        return { data: tradeSchoolData, error: tradeSchoolError };
+      }
+      if (rejectCalendar && (name.startsWith("list_calendar_birthdays") || name.startsWith("list_leave_calendar_entries_with_teams"))) {
+        throw new Error("Synthetic private transport detail");
+      }
+      if (name.startsWith("list_staff_leave_calendar_entries")) return { data: calendarRows, error: null };
       if (capabilityRpcs.has(name)) return { data: false, error: null };
       if (listRpcs.has(name)) return { data: [], error: null };
       throw new Error(`Unexpected RPC: ${name}`);
@@ -78,7 +100,7 @@ function workspace({
     "next/cache": { revalidatePath: forbidden }, "next/server": { after: forbidden },
     "@/lib/supabase/admin": { createAdminClient: forbidden },
     "@/lib/supabase/server": { createClient: async () => client },
-    "@/lib/leave-priority": { BALANCE_PENDING_STATUS: "Waiting for balance" },
+    "@/lib/leave-priority": { BALANCE_PENDING_STATUS: balancePendingStatus },
   };
   const mod = { exports: {} };
   new Function("require", "module", "exports", compiled)((name) => {
@@ -87,6 +109,8 @@ function workspace({
   }, mod, mod.exports);
   return {
     load: () => mod.exports.getLeaveWorkspaceData(preview ? personId : undefined),
+    loadRegister: () => mod.exports.getLeaveWorkspaceData(preview ? personId : undefined, "register"),
+    loadPriority: () => mod.exports.getLeaveWorkspacePriority(preview ? personId : undefined),
     calls, authCalls: () => authCalls,
   };
 }
@@ -206,12 +230,77 @@ for (const preview of [false, true]) {
     await assert.rejects(fixture.load(), { message: "Your session has expired. Sign in again." });
     assert.deepEqual(fixture.calls, []);
   });
+
+  for (const [label, options] of [
+    ["rejected priority transport", { priorityReject: true }],
+    ["timed out priority", { priorityError: { code: "57014" } }],
+    ["malformed priority rows", { priorityData: { people: [null], requests: [], pendingBalanceCalendarIds: [] } }],
+    ["successful priority", { priorityData: { people: [], requests: [], pendingBalanceCalendarIds: [calendarOnlyId] } }],
+  ]) {
+    test(`${mode}: ${label} keeps the authorized waiting status and decision capability`, async () => {
+      const result = await workspace({
+        preview, waitingRows: true, employmentType: "full_time",
+        tradeSchoolData: [{ person_id: personId }], ...options,
+      }).load();
+      assert.deepEqual(result.requests.map(({ status, canDecide }) => [status, canDecide]), [
+        [balancePendingStatus, true], ["Approved", false],
+      ]);
+      assert.deepEqual(result.calendarEntries.map(({ id, status }) => [id, status]), [
+        [requestId, balancePendingStatus], [calendarOnlyId, "Pending"], [ordinaryId, "Approved"],
+      ]);
+      assert.deepEqual(result.availableLeaveTypes.map(({ value }) => value), [...paidTypes, "trade school"]);
+      assert.equal(result.warning, label === "successful priority" ? undefined : priorityWarning);
+      if (result.priority) assert.deepEqual(result.priority.pendingBalanceCalendarIds, []);
+    });
+  }
+
+  test(`${mode}: rejected calendar reads keep the register, waiting status and surviving calendar`, async () => {
+    const result = await workspace({ preview, waitingRows: true, rejectCalendar: true }).loadRegister();
+    assert.equal(result.requests[0].status, balancePendingStatus);
+    assert.equal(result.calendarEntries[0].status, balancePendingStatus);
+    assert.deepEqual(result.birthdayEntries, []);
+    assert.match(result.warning, /leave calendar, birthdays/);
+    assert.doesNotMatch(result.warning, /private transport/);
+  });
+
+  test(`${mode}: a rejected trade school transport preserves successful priority`, async () => {
+    const result = await workspace({ preview, employmentType: "full_time", tradeSchoolReject: true }).load();
+    assert.ok(result.priority);
+    assert.deepEqual(result.availableLeaveTypes.map(({ value }) => value), paidTypes);
+    assert.match(result.warning, /trade school/i);
+  });
+
+  test(`${mode}: register resolves before priority starts, and priority reads its scope independently`, async () => {
+    const fixture = workspace({ preview, waitingRows: true, priorityReject: true });
+    const register = await fixture.loadRegister();
+    assert.equal(register.requests[0].status, balancePendingStatus);
+    assert.equal(register.calendarEntries[0].status, balancePendingStatus);
+    assert.equal(register.priority, undefined);
+    assert.equal(register.warning, undefined);
+    assert.equal(fixture.calls.some(({ name }) => name === "get_leave_priority_workspace"), false);
+    const priority = await fixture.loadPriority();
+    assert.equal(priority.warning, priorityWarning);
+    assert.equal(fixture.authCalls(), 2);
+    assert.deepEqual(fixture.calls.filter(({ name }) => name === "get_leave_priority_workspace"), [
+      { name: "get_leave_priority_workspace", args: { p_preview_person_id: preview ? personId : null } },
+    ]);
+    assert.equal(fixture.calls.filter(({ name }) => name === "can_change_employee_view").length, preview ? 2 : 0);
+  });
 }
 
 test("selected-profile preview cannot bypass Change Profile permission", async () => {
   const fixture = workspace({ preview: true, previewAllowed: false });
   await assert.rejects(fixture.load(), { message: "The selected employee leave request could not be saved. Refresh and try again." });
   assert.deepEqual(fixture.calls, [{ name: "can_change_employee_view", args: undefined }]);
+  await assert.rejects(fixture.loadPriority(), { message: "The selected employee leave request could not be saved. Refresh and try again." });
+  assert.deepEqual(fixture.calls.map(({ name }) => name), ["can_change_employee_view", "can_change_employee_view"]);
+});
+
+test("selected-profile preview rejects an entitlement policy for another employee", async () => {
+  const fixture = workspace({ preview: true, policyPersonId: actorId });
+  await assert.rejects(fixture.loadRegister(), { message: loadError });
+  await assert.rejects(fixture.loadPriority(), { message: loadError });
+  assert.equal(fixture.calls.some(({ name }) => name === "get_leave_priority_workspace"), false);
 });
 
 test("self: trade school appears only for the database-entitled employee", async () => {

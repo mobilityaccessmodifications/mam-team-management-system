@@ -114,10 +114,29 @@ try {
       CI: process.env.CI ?? "", PLAYWRIGHT_BROWSERS_PATH: path.resolve("node_modules/.cache/ms-playwright"),
       MAM_BROWSER_SOURCE_ROOT: sourceRoot,
       MAM_BROWSER_ORIGIN: `http://127.0.0.1:${address.port}`, MAM_BROWSER_RESULTS: path.join(scratch, "results") },
-    stdio: "inherit", timeout: 180_000, killSignal: "SIGTERM",
+    stdio: ["inherit", "pipe", "inherit"],
   });
-  const code = await new Promise((resolve, reject) => { child.on("error", reject); child.on("exit", resolve); });
-  process.exitCode = code ?? 1;
+  // Keep Playwright's per-test deadlines. Limit silence across the whole suite.
+  let idleTimer;
+  let stalled = false;
+  function markProgress() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      stalled = true;
+      console.error("No browser test output for 180 seconds. Stopping Playwright.");
+      child.kill("SIGTERM");
+    }, 180_000);
+  }
+  child.stdout.pipe(process.stdout, { end: false });
+  child.stdout.on("data", markProgress);
+  markProgress();
+  try {
+    const code = await new Promise((resolve, reject) => { child.once("error", reject); child.once("exit", resolve); });
+    process.exitCode = stalled ? 1 : code ?? 1;
+  } finally {
+    clearTimeout(idleTimer);
+    child.stdout.off("data", markProgress);
+  }
   if (process.exitCode === 0) {
     const contact = spawn(process.execPath, ["tests/browser/contact-lifetime-runner.mjs", ...browserArgs, ...(allowUnmatchedContact ? ["--pass-with-no-tests"] : [])], {
       env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, MAM_BROWSER_SOURCE_ROOT: sourceRoot },
@@ -134,5 +153,5 @@ try {
   }
 } finally {
   await new Promise((resolve) => server.close(resolve));
-  rmSync(scratch, { recursive: true, force: true });
+  rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
 }

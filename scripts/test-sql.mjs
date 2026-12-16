@@ -173,6 +173,10 @@ try {
   const offboardingRace = spawnSync(process.execPath, [path.join(sourceRoot, "tests/run-offboarding-admin-concurrency.mjs"), socket, "mam_test_offboarding_admin"], { cwd: sourceRoot, env: postgresEnv, stdio: "inherit" });
   if (offboardingRace.status !== 0) throw new Error("Offboarding administrator PostgreSQL concurrency tests failed");
   command("psql", [...target(socket, "mam_test_replay"), "-f", path.join(sourceRoot, "tests/leave-register-read-grant.sql")]);
+  for (const file of ["leave-trade-school-scope.sql", "leave-register-waiting.sql", "leave-priority-reads.sql"]) {
+    command("psql", [...target(socket, "mam_test_replay"), "-f", path.join(sourceRoot, "tests", file)]);
+    console.log(`PASS: ${file}`);
+  }
   for (const regression of ['payroll-closing-contract.sql', 'payroll-closing.sql', 'payroll-carryforward-lifecycle.sql', 'payroll-closing-privacy.sql', 'payroll-closing-mutation-guards.sql', 'payroll-closing-security.sql', 'payroll-closing-legacy-drift.sql', 'payroll-carryforward-import.sql', 'payroll-carryforward-cutoff.sql']) {
     command('psql', [...target(socket, 'mam_test_replay'), '-f', path.join(sourceRoot, 'tests', regression)]);
     console.log(`PASS: payroll closing ${regression}`);

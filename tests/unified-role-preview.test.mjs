@@ -26,7 +26,18 @@ function portal({ contactFailure = false, capabilityResult, targetRole = 'admin'
     '@/app/people/actions': {getOrganisationPersonWorkEmail:async()=>null},
     '@/app/accounts/actions': { listPortalAccounts: async () => { calls.push(['accounts']); return accountsLoad ? await accountsLoad() : []; } },
     '@/app/work-schedule/actions': { requestEmployeeWorkScheduleChange:async input=>{calls.push(['schedule-mutation',input]);return await scheduleMutation?.promise ?? {ok:true};}, reviewEmployeeWorkScheduleChange:async input=>{calls.push(['schedule-review',input]);return {ok:true};}, loadEmployeeWorkScheduleWorkspace: async id => { calls.push(['schedule',id]); return {ok:true,workspace:{activePersonId:id ?? null,isProfilePreview:Boolean(id)}}; } },
-    '@/app/leave/actions': { getLeaveWorkspaceData: async id => { calls.push(['leave',id]); return {...baseWorkspace(id),...workspace?.(id)}; }, decideLeaveRequest: async () => typeof decision === 'function' ? await decision() : await decision?.promise },
+    '@/app/leave/actions': {
+      getLeaveWorkspaceData: async (id, mode) => {
+        assert.equal(mode, 'register');
+        calls.push(['leave', id]);
+        return { ...baseWorkspace(id), ...workspace?.(id), priority: null };
+      },
+      getLeaveWorkspacePriority: async id => {
+        const current = { ...baseWorkspace(id), ...workspace?.(id) };
+        return { priority: { ...current.priority, requests: current.requests }, availableLeaveTypes: current.availableLeaveTypes };
+      },
+      decideLeaveRequest: async () => typeof decision === 'function' ? await decision() : await decision?.promise,
+    },
   };
   for (const name of ['apps-landing','brand-mark','leave-priority-controls','check-in-register','check-in-workspace','check-in-tasks','work-schedule-workflow','self-profile-menu','leave-attachment-list','leave-request-dialog']) overrides['@/components/'+name] = new Proxy({}, { get: (_,key) => key });
   overrides['@/components/ui/use-dialog-focus'] = { useDialogFocus() {} };

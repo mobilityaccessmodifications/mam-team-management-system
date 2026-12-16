@@ -782,11 +782,11 @@ function leaveEntitlementPolicy(
   };
 }
 
-function tradeSchoolEntitlements(value: unknown, error: unknown): Set<string> {
-  if (error || !Array.isArray(value)) return new Set();
+function tradeSchoolEntitlements(value: unknown): Set<string> {
+  if (!Array.isArray(value)) throw new Error(LOAD_ERROR);
   const ids = new Set<string>();
   for (const row of value) {
-    if (!row || typeof row.person_id !== "string" || !UUID_PATTERN.test(row.person_id) || ids.has(row.person_id)) return new Set();
+    if (!row || typeof row.person_id !== "string" || !UUID_PATTERN.test(row.person_id) || ids.has(row.person_id)) throw new Error(LOAD_ERROR);
     ids.add(row.person_id);
   }
   return ids;
@@ -879,7 +879,7 @@ async function getSelectedEmployeeLeaveWorkspacePreview(
     requests,
     attachments,
     calendarEntries: requests
-      .filter((request) => request.status === "Pending" || request.status === "Approved")
+      .filter((request) => request.status === "Pending" || request.status === BALANCE_PENDING_STATUS || request.status === "Approved")
       .map((request) => ({
         id: request.id,
         personId: request.personId,
@@ -902,9 +902,9 @@ async function getSelectedEmployeeLeaveWorkspacePreview(
   };
 }
 
-async function getBaseLeaveWorkspaceData(previewPersonId?: string): Promise<BaseLeaveWorkspaceData> {
+async function requireLeaveWorkspaceScope(previewPersonId?: string) {
   const supabase = await requireLeaveSession();
-  const checkedPreviewPersonId = previewPersonId ? selectedPersonId(previewPersonId) : null;
+  const checkedPreviewPersonId = previewPersonId === undefined ? null : selectedPersonId(previewPersonId);
 
   if (checkedPreviewPersonId) {
     const { data: canChangeProfile, error: previewPermissionError } = await supabase.rpc("can_change_employee_view");
@@ -912,7 +912,27 @@ async function getBaseLeaveWorkspaceData(previewPersonId?: string): Promise<Base
       throw new Error(SELECTED_PROFILE_SUBMIT_ERROR);
     }
   }
+  return { supabase, checkedPreviewPersonId };
+}
 
+function withWaitingCalendarStatus(calendar: LeaveCalendarEntry[], requests: LeaveWorkspaceRequest[]): LeaveCalendarEntry[] {
+  const waiting = new Map(requests.filter((request) => request.status === BALANCE_PENDING_STATUS)
+    .map((request) => [request.id, request.personId]));
+  return calendar.map((entry) => entry.status === "Pending" || entry.status === BALANCE_PENDING_STATUS
+    ? { ...entry, status: waiting.get(entry.id) === entry.personId ? BALANCE_PENDING_STATUS : "Pending" }
+    : entry);
+}
+
+async function optionalLeaveRead<T>(read: () => PromiseLike<T>) {
+  try {
+    return await read();
+  } catch {
+    return { data: null, error: true } as const;
+  }
+}
+
+async function getBaseLeaveWorkspaceData(previewPersonId?: string): Promise<BaseLeaveWorkspaceData> {
+  const { supabase, checkedPreviewPersonId } = await requireLeaveWorkspaceScope(previewPersonId);
   if (checkedPreviewPersonId) {
     // The preview workspace is an authoritative database projection. Keep the
     // selected-profile data on this RPC path, then load only the separately
@@ -928,13 +948,13 @@ async function getBaseLeaveWorkspaceData(previewPersonId?: string): Promise<Base
       { data: canImportPayrollBalances, error: payrollBalanceImportPermissionError },
       { data: entitlementPolicyData, error: entitlementPolicyError },
     ] = await Promise.all([
-      supabase.rpc("list_leave_calendar_entries_with_teams_for_preview", { p_person_id: checkedPreviewPersonId }),
-      supabase.rpc("list_staff_leave_calendar_entries_for_preview", { p_person_id: checkedPreviewPersonId }),
-      supabase.rpc("list_calendar_birthdays_for_preview", { p_person_id: checkedPreviewPersonId }),
-      supabase.rpc("list_employee_check_in_calendar_entries_for_preview", { p_person_id: checkedPreviewPersonId }),
-      supabase.rpc("list_subscription_review_calendar_entries_for_preview", { p_person_id: checkedPreviewPersonId }),
-      supabase.rpc("can_view_subscription_review_calendar_for_preview", { p_person_id: checkedPreviewPersonId }),
-      supabase.rpc("can_import_payroll_balances_for_preview", { p_person_id: checkedPreviewPersonId }),
+      optionalLeaveRead(() => supabase.rpc("list_leave_calendar_entries_with_teams_for_preview", { p_person_id: checkedPreviewPersonId })),
+      optionalLeaveRead(() => supabase.rpc("list_staff_leave_calendar_entries_for_preview", { p_person_id: checkedPreviewPersonId })),
+      optionalLeaveRead(() => supabase.rpc("list_calendar_birthdays_for_preview", { p_person_id: checkedPreviewPersonId })),
+      optionalLeaveRead(() => supabase.rpc("list_employee_check_in_calendar_entries_for_preview", { p_person_id: checkedPreviewPersonId })),
+      optionalLeaveRead(() => supabase.rpc("list_subscription_review_calendar_entries_for_preview", { p_person_id: checkedPreviewPersonId })),
+      optionalLeaveRead(() => supabase.rpc("can_view_subscription_review_calendar_for_preview", { p_person_id: checkedPreviewPersonId })),
+      optionalLeaveRead(() => supabase.rpc("can_import_payroll_balances_for_preview", { p_person_id: checkedPreviewPersonId })),
       supabase.rpc("get_selected_employee_leave_entitlement_policy", { p_person_id: checkedPreviewPersonId }),
     ]);
     const calendar = parseOptionalProjection(calendarData, calendarError, toCalendarEntry);
@@ -955,11 +975,12 @@ async function getBaseLeaveWorkspaceData(previewPersonId?: string): Promise<Base
         : "",
     ].filter(Boolean);
     const policy = leaveEntitlementPolicy(entitlementPolicyData, entitlementPolicyError);
+    if (policy.leavePolicyPersonId && policy.leavePolicyPersonId !== checkedPreviewPersonId) throw new Error(LOAD_ERROR);
 
     return {
       ...preview,
       ...policy,
-      calendarEntries: staffCalendar.rows.length ? staffCalendar.rows : calendar.rows,
+      calendarEntries: withWaitingCalendarStatus(staffCalendar.rows.length ? staffCalendar.rows : calendar.rows, preview.requests),
       birthdayEntries: birthdays.rows,
       checkInEntries: checkIns.rows,
       subscriptionReviewEntries: subscriptionReviews.rows,
@@ -991,18 +1012,18 @@ async function getBaseLeaveWorkspaceData(previewPersonId?: string): Promise<Base
     { data: canImportPayrollBalances, error: payrollBalanceImportPermissionError },
   ] = await Promise.all([
     supabase.rpc("list_leave_workspace_requests"),
-    supabase.rpc("list_leave_calendar_entries_with_teams"),
-    supabase.rpc("list_staff_leave_calendar_entries"),
-    supabase.rpc("list_calendar_birthdays"),
-    supabase.rpc("list_employee_check_in_calendar_entries"),
-    supabase.rpc("list_subscription_review_calendar_entries"),
-    supabase.rpc("can_view_subscription_review_calendar"),
+    optionalLeaveRead(() => supabase.rpc("list_leave_calendar_entries_with_teams")),
+    optionalLeaveRead(() => supabase.rpc("list_staff_leave_calendar_entries")),
+    optionalLeaveRead(() => supabase.rpc("list_calendar_birthdays")),
+    optionalLeaveRead(() => supabase.rpc("list_employee_check_in_calendar_entries")),
+    optionalLeaveRead(() => supabase.rpc("list_subscription_review_calendar_entries")),
+    optionalLeaveRead(() => supabase.rpc("can_view_subscription_review_calendar")),
     supabase.rpc("can_review_leave_workspace"),
     supabase.rpc("can_view_all_leave_requests"),
-    supabase.rpc("list_leave_workspace_attachments"),
+    optionalLeaveRead(() => supabase.rpc("list_leave_workspace_attachments")),
     supabase.rpc("get_my_leave_entitlement_policy"),
-    supabase.rpc("list_payroll_balance_reminder_calendar_entries"),
-    supabase.rpc("can_import_payroll_balances"),
+    optionalLeaveRead(() => supabase.rpc("list_payroll_balance_reminder_calendar_entries")),
+    optionalLeaveRead(() => supabase.rpc("can_import_payroll_balances")),
   ]);
 
   if (workspaceError || canReviewError || canViewAllLeaveError || !Array.isArray(workspaceData)
@@ -1047,7 +1068,7 @@ async function getBaseLeaveWorkspaceData(previewPersonId?: string): Promise<Base
     ...policy,
     requests,
     attachments: attachments.rows,
-    calendarEntries: staffCalendar.rows.length ? staffCalendar.rows : calendar.rows,
+    calendarEntries: withWaitingCalendarStatus(staffCalendar.rows.length ? staffCalendar.rows : calendar.rows, requests),
     birthdayEntries: birthdays.rows,
     checkInEntries: checkIns.rows,
     subscriptionReviewEntries: subscriptionReviews.rows,
@@ -1070,42 +1091,76 @@ async function getBaseLeaveWorkspaceData(previewPersonId?: string): Promise<Base
   };
 }
 
-export async function getLeaveWorkspaceData(previewPersonId?: string): Promise<LeaveWorkspaceData> {
-  const { leavePolicyPersonId, ...base } = await getBaseLeaveWorkspaceData(previewPersonId);
-  const supabase = await requireLeaveSession();
-  const args = { p_preview_person_id: previewPersonId ? selectedPersonId(previewPersonId) : null };
-  const [{ data, error }, tradeSchool] = await Promise.all([
-    supabase.rpc("get_leave_priority_workspace", args),
-    supabase.rpc("list_trade_school_leave_entitlements", args),
+type LeaveWorkspacePolicy = Pick<BaseLeaveWorkspaceData, "leavePolicyPersonId" | "hasPaidLeaveEntitlement" | "availableLeaveTypes">;
+
+async function loadLeaveWorkspacePriority(
+  { supabase, checkedPreviewPersonId }: Awaited<ReturnType<typeof requireLeaveWorkspaceScope>>,
+  policy: LeaveWorkspacePolicy,
+): Promise<Pick<LeaveWorkspaceData, "availableLeaveTypes" | "priority" | "warning">> {
+  const args = { p_preview_person_id: checkedPreviewPersonId };
+  const [priorityResult, tradeSchoolResult] = await Promise.allSettled([
+    (async () => supabase.rpc("get_leave_priority_workspace", args))(),
+    (async () => {
+      const { data, error } = await supabase.rpc("list_trade_school_leave_entitlements", args);
+      if (error) throw new Error(LOAD_ERROR);
+      return tradeSchoolEntitlements(data);
+    })(),
   ]);
-  const tradeSchoolPeople = tradeSchoolEntitlements(tradeSchool.data, tradeSchool.error);
-  if (base.hasPaidLeaveEntitlement && leavePolicyPersonId && tradeSchoolPeople.has(leavePolicyPersonId)) {
-    base.availableLeaveTypes = [...base.availableLeaveTypes, { value: "trade school", label: "trade school" }];
-  }
-  // Keep the existing workspace usable during a staged database deployment.
-  if (error || !data || !Array.isArray(data.people) || !Array.isArray(data.requests) || !Array.isArray(data.pendingBalanceCalendarIds)) {
-    return { ...base, warning: [base.warning, "Leave balances and team requests are temporarily unavailable."].filter(Boolean).join(" ") };
-  }
-  const priority: LeavePriorityWorkspace = {
+  const tradeSchoolPeople = tradeSchoolResult.status === "fulfilled" ? tradeSchoolResult.value : undefined;
+  const availableLeaveTypes: LeaveWorkspaceData["availableLeaveTypes"] = policy.hasPaidLeaveEntitlement
+    && policy.leavePolicyPersonId && tradeSchoolPeople?.has(policy.leavePolicyPersonId)
+    ? [...policy.availableLeaveTypes, { value: "trade school", label: "trade school" }]
+    : policy.availableLeaveTypes;
+  const data = priorityResult.status === "fulfilled" && !priorityResult.value.error
+    ? priorityResult.value.data as LeavePriorityWorkspace | null
+    : null;
+  const validPriority = data && Array.isArray(data.people) && Array.isArray(data.requests)
+    && Array.isArray(data.pendingBalanceCalendarIds)
+    && data.people.every((person) => person && typeof person.personId === "string")
+    && data.requests.every((request) => request && typeof request.id === "string")
+    && data.pendingBalanceCalendarIds.every((id) => typeof id === "string");
+  const scopedRequestIds = new Set(validPriority ? data.requests.map(({ id }) => id) : []);
+  const priority = validPriority ? {
     ...data,
-    people: (data as LeavePriorityWorkspace).people.map((person) => ({
+    pendingBalanceCalendarIds: data.pendingBalanceCalendarIds.filter((id) => scopedRequestIds.has(id)),
+    people: data.people.map((person) => ({
       ...person,
-      tradeSchoolEligible: person.paidLeave === true && tradeSchoolPeople.has(person.personId),
+      tradeSchoolEligible: person.paidLeave === true && tradeSchoolPeople?.has(person.personId) === true,
     })),
-  };
-  const metadata = new Map(priority.requests.map((row) => [row.id, row]));
-  const conditionalCalendar = new Set(priority.pendingBalanceCalendarIds);
+  } : undefined;
+  const warning = [
+    !priority && "Leave balances and team requests are temporarily unavailable.",
+    !tradeSchoolPeople && "Trade school leave eligibility is temporarily unavailable.",
+  ].filter(Boolean).join(" ") || undefined;
+  return { availableLeaveTypes, priority, warning };
+}
+
+export async function getLeaveWorkspacePriority(previewPersonId?: string) {
+  const scope = await requireLeaveWorkspaceScope(previewPersonId);
+  const { supabase, checkedPreviewPersonId } = scope;
+  const { data, error } = checkedPreviewPersonId
+    ? await supabase.rpc("get_selected_employee_leave_entitlement_policy", { p_person_id: checkedPreviewPersonId })
+    : await supabase.rpc("get_my_leave_entitlement_policy");
+  const policy = leaveEntitlementPolicy(data, error);
+  if (checkedPreviewPersonId && policy.leavePolicyPersonId !== checkedPreviewPersonId) throw new Error(LOAD_ERROR);
+  return loadLeaveWorkspacePriority(scope, policy);
+}
+
+export async function getLeaveWorkspaceData(previewPersonId?: string, load: "all" | "register" = "all"): Promise<LeaveWorkspaceData> {
+  if (load !== "all" && load !== "register") throw new Error(LOAD_ERROR);
+  const { leavePolicyPersonId, ...base } = await getBaseLeaveWorkspaceData(previewPersonId);
+  if (load === "register") return base;
+  const scope = await requireLeaveWorkspaceScope(previewPersonId);
+  const extra = await loadLeaveWorkspacePriority(scope, { ...base, leavePolicyPersonId });
+  const metadata = new Map(extra.priority?.requests.map((row) => [row.id, row]));
   return {
-    ...base, priority,
-    requests: base.requests.map((request) => ({ ...request,
-      status: metadata.get(request.id)?.pendingBalance && request.status === "Pending" ? BALANCE_PENDING_STATUS : request.status,
+    ...base, ...extra,
+    warning: [base.warning, extra.warning].filter(Boolean).join(" ") || undefined,
+    requests: extra.priority ? base.requests.map((request) => ({ ...request,
       evidenceDueDate: metadata.get(request.id)?.evidenceDueDate ?? undefined,
       canAttach: metadata.get(request.id)?.canAttach === true,
       fullDayHours: metadata.get(request.id)?.fullDayHours,
-    })),
-    calendarEntries: base.calendarEntries.map((request) => ({ ...request,
-      status: conditionalCalendar.has(request.id) && request.status === "Pending" ? BALANCE_PENDING_STATUS : request.status,
-    })),
+    })) : base.requests,
   };
 }
 

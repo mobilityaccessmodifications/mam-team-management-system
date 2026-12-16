@@ -67,6 +67,7 @@ import {
   decideLeaveRequest,
   deleteLeaveRequestAttachment,
   getLeaveWorkspaceData,
+  getLeaveWorkspacePriority,
   submitLeaveRequest,
   submitLeaveRequestForSelectedEmployee,
   type BirthdayCalendarEntry,
@@ -737,15 +738,14 @@ export function LeaveDemo({
     const requestSequence = leaveRefreshSequence.current + 1;
     const requestEpoch = contactScopeEpoch;
     leaveRefreshSequence.current = requestSequence;
+    const isCurrent = () => requestSequence === leaveRefreshSequence.current
+      && requestEpoch === profileScopeEpoch.current;
     setLeaveDataLoading(true);
     try {
-      const data = await getLeaveWorkspaceData(previewPersonId || undefined);
+      const data = await getLeaveWorkspaceData(previewPersonId || undefined, "register");
       // A save, a safe Realtime invalidation and an initial load can overlap.
       // Only the newest role-scoped response may update calendar data.
-      if (
-        requestSequence !== leaveRefreshSequence.current
-        || requestEpoch !== profileScopeEpoch.current
-      ) return;
+      if (!isCurrent()) return;
       setRequests(data.requests.map(toLeaveRequest));
       setLeavePriority(data.priority);
       setLeaveAttachments(data.attachments);
@@ -764,11 +764,27 @@ export function LeaveDemo({
       setAvailableLeaveTypes(data.availableLeaveTypes);
       setLeaveWorkspaceUsesProfileScope(data.isProfilePreview);
       setLeaveDataError(data.warning ?? "");
+      if (!data.priority) {
+        void Promise.resolve().then(() => getLeaveWorkspacePriority(previewPersonId || undefined)).then((result) => {
+          if (!isCurrent()) return;
+          setLeavePriority(result.priority);
+          setAvailableLeaveTypes(result.availableLeaveTypes);
+          setLeaveDataError([data.warning, result.warning].filter(Boolean).join(" "));
+          if (result.priority) {
+            const metadata = new Map(result.priority.requests.map((request) => [request.id, request]));
+            setRequests(data.requests.map((request) => toLeaveRequest({
+              ...request,
+              canAttach: metadata.get(request.id)?.canAttach === true,
+              evidenceDueDate: metadata.get(request.id)?.evidenceDueDate ?? undefined,
+              fullDayHours: metadata.get(request.id)?.fullDayHours,
+            })));
+          }
+        }).catch(() => {
+          if (isCurrent()) setLeaveDataError([data.warning, "Leave balances and team requests are temporarily unavailable."].filter(Boolean).join(" "));
+        });
+      }
     } catch {
-      if (
-        requestSequence !== leaveRefreshSequence.current
-        || requestEpoch !== profileScopeEpoch.current
-      ) return;
+      if (!isCurrent()) return;
       // Do not leave a previously authorised calendar visible after a session,
       // access, or projection failure. The next successful role-scoped load
       // repopulates it.
@@ -795,10 +811,7 @@ export function LeaveDemo({
       setLeaveWorkspaceUsesProfileScope(false);
       setLeaveDataError("Leave records could not be loaded. Refresh and try again.");
     } finally {
-      if (
-        requestSequence === leaveRefreshSequence.current
-        && requestEpoch === profileScopeEpoch.current
-      ) setLeaveDataLoading(false);
+      if (isCurrent()) setLeaveDataLoading(false);
     }
   }, [contactScopeEpoch, dataRoleCapabilities, previewPersonId]);
 
