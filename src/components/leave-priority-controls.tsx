@@ -193,13 +193,13 @@ export function LeavePriorityControls({ workspace, busy, onRequest, onSaved }: {
   </details>;
 }
 
-export function ApprovalLeaveBalances({ workspace, personId, requestId }: {
-  workspace?: LeavePriorityWorkspace; personId?: string; requestId: string; busy: boolean; onSaved: () => Promise<void>;
+export function ApprovalLeaveBalances({ workspace, personId, requestId, leaveType = "Annual leave" }: {
+  workspace?: LeavePriorityWorkspace; personId?: string; requestId: string; leaveType?: string; busy: boolean; onSaved: () => Promise<void>;
 }) {
   const person = workspace?.people.find((p) => p.personId === personId);
   const request = workspace?.requests.find((r) => r.id === requestId);
   const unpaidOnly = person?.paidLeave === false;
-  const coverage = approvalBalanceCoverage(person, "Annual leave", request?.requiredHours ?? null, request);
+  const coverage = approvalBalanceCoverage(person, leaveType, request?.requiredHours ?? null, request);
   const annualBreakdown = person && Object.hasOwn(person, "annualApprovedHours") && Object.hasOwn(person, "annualAvailableHours");
   const sickBreakdown = person && Object.hasOwn(person, "sickApprovedHours") && Object.hasOwn(person, "sickAvailableHours");
   return <section className={styles.approvalBalances} aria-label="Employee leave balances">

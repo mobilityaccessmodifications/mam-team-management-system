@@ -106,6 +106,18 @@ test('missing sick snapshot is not displayed as a zero balance', () => {
   assert.doesNotMatch(html, /<strong>0<\/strong>/);
 });
 
+test('sick approval coverage uses the sick balance, not the annual balance', () => {
+  const html = renderToStaticMarkup(createElement(loaded.exports.ApprovalLeaveBalances, {
+    workspace: workspace([{ ...person,
+      annualPayrollHours: 0, annualApprovedHours: 0, annualAvailableHours: 0,
+      canViewSickBalance: true, sickPayrollHours: 24, sickApprovedHours: 0, sickAvailableHours: 24,
+    }], [{ id: 'request', pendingBalance: true, requiredHours: 7.6, balanceSufficient: true }]),
+    personId: 'employee', requestId: 'request', leaveType: 'Sick leave', busy: false, async onSaved() {},
+  }));
+  assert.match(html, /Sick leave/);
+  assert.match(html, /Balance sufficient — ready for review/);
+});
+
 test('waiting and ready conditional approvals never ask reviewers to re-enter hours', () => {
   for (const requiredHours of [7.6, 3.25, null]) {
     for (const balanceSufficient of [true, false]) {
