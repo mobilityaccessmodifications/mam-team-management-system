@@ -144,7 +144,7 @@ for (const preview of [false, true]) {
       assert.equal(result.hasPaidLeaveEntitlement, false);
       assert.deepEqual(result.availableLeaveTypes.map(({ value }) => value), ["Unpaid leave"]);
       assert.equal(result.warning, undefined);
-      assert.equal(fixture.authCalls(), 2);
+      assert.equal(fixture.authCalls(), 1);
       const policyName = preview ? "get_selected_employee_leave_entitlement_policy" : "get_my_leave_entitlement_policy";
       assert.deepEqual(fixture.calls.find(({ name }) => name === policyName), {
         name: policyName, args: preview ? { p_person_id: personId } : undefined,

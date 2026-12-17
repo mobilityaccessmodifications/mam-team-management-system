@@ -931,8 +931,10 @@ async function optionalLeaveRead<T>(read: () => PromiseLike<T>) {
   }
 }
 
-async function getBaseLeaveWorkspaceData(previewPersonId?: string): Promise<BaseLeaveWorkspaceData> {
-  const { supabase, checkedPreviewPersonId } = await requireLeaveWorkspaceScope(previewPersonId);
+async function getBaseLeaveWorkspaceData(
+  scope: Awaited<ReturnType<typeof requireLeaveWorkspaceScope>>,
+): Promise<BaseLeaveWorkspaceData> {
+  const { supabase, checkedPreviewPersonId } = scope;
   if (checkedPreviewPersonId) {
     // The preview workspace is an authoritative database projection. Keep the
     // selected-profile data on this RPC path, then load only the separately
@@ -1148,9 +1150,9 @@ export async function getLeaveWorkspacePriority(previewPersonId?: string) {
 
 export async function getLeaveWorkspaceData(previewPersonId?: string, load: "all" | "register" = "all"): Promise<LeaveWorkspaceData> {
   if (load !== "all" && load !== "register") throw new Error(LOAD_ERROR);
-  const { leavePolicyPersonId, ...base } = await getBaseLeaveWorkspaceData(previewPersonId);
-  if (load === "register") return base;
   const scope = await requireLeaveWorkspaceScope(previewPersonId);
+  const { leavePolicyPersonId, ...base } = await getBaseLeaveWorkspaceData(scope);
+  if (load === "register") return base;
   const extra = await loadLeaveWorkspacePriority(scope, { ...base, leavePolicyPersonId });
   const metadata = new Map(extra.priority?.requests.map((row) => [row.id, row]));
   return {
