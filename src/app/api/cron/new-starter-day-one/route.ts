@@ -174,6 +174,15 @@ export async function GET(request: Request) {
       return;
     }
 
+    const routedRecipient = await supabase.rpc("people_hub_route_recipient", {
+      p_recipient: prepared.manager_email,
+    });
+    if (routedRecipient.error || typeof routedRecipient.data !== "string" || !routedRecipient.data.trim()) {
+      await markFailed(supabase, candidate.reminder_id, candidate.claim_token, "configuration_error");
+      failed += 1;
+      return;
+    }
+
     const deliveryId = `new-starter:${prepared.reminder_id}:day-one:${configuration.mode}`;
     let response: Response;
     try {
@@ -186,7 +195,7 @@ export async function GET(request: Request) {
             firstName: prepared.employee_first_name, role: prepared.role, company: prepared.company_key,
             workEmail: prepared.employee_work_email, personalEmail: prepared.employee_personal_email,
           },
-          manager: { firstName: prepared.manager_first_name, email: prepared.manager_email },
+          manager: { firstName: prepared.manager_first_name, email: routedRecipient.data },
           commencementDate: prepared.commencement_date,
         }),
         redirect: "error", signal: AbortSignal.timeout(20_000), cache: "no-store",
