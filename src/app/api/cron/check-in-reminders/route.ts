@@ -496,6 +496,15 @@ export async function GET(request: Request) {
       return;
     }
 
+    const routedRecipient = await supabase.rpc("people_hub_route_recipient", {
+      p_recipient: payload.manager_email,
+    });
+    if (routedRecipient.error || typeof routedRecipient.data !== "string" || !routedRecipient.data.trim()) {
+      await markFailed(supabase, candidate.reminder_id, candidate.claim_token, "configuration_error");
+      failed += 1;
+      return;
+    }
+
     const milestone = workflowMilestone(payload.milestone);
     if (!milestone || payload.reminder_sequence !== "initial") {
       await markFailed(supabase, payload.reminder_id, candidate.claim_token, "configuration_error");
@@ -531,7 +540,7 @@ export async function GET(request: Request) {
           },
           manager: {
             name: payload.manager_name,
-            email: payload.manager_email,
+            email: routedRecipient.data,
           },
           milestone,
           dueDate: payload.due_date,

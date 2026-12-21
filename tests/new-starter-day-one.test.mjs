@@ -126,6 +126,7 @@ test('dispatcher uses separate Marketing-test and live delivery contracts', asyn
       employee_personal_email: 'personal@example.test', role: 'Coordinator', company_key: 'mam',
       manager_first_name: 'Morgan', manager_email: 'manager@example.test', commencement_date: '2026-10-05', notify_date: '2026-10-02',
     }], error: null };
+    if (name === 'people_hub_route_recipient') return { data: args.p_recipient, error: null };
     if (name === 'complete_new_starter_day_one_delivery') return { data: true, error: null };
     throw new Error(`unexpected RPC ${name}`);
   } };

@@ -44,9 +44,10 @@ test('check-in network failures and failed acknowledgements surface as retryable
   try{
     for(const scenario of ['network','completion','retry-write']){
       const calls=[];
-      const admin={rpc:async(name)=>{calls.push(name);
+      const admin={rpc:async(name,args)=>{calls.push(name);
         if(name==='claim_due_employee_check_in_reminders')return {data:[{reminder_id:id,claim_token:id}],error:null};
         if(name==='prepare_employee_check_in_reminder_delivery')return {data:[{reminder_id:id,employee_first_name:'Test',employee_last_name:'Person',employee_work_email:'test@example.test',employee_personal_email:'home@example.test',role:'Test',department:'Test',manager_name:'Test Manager',manager_email:'manager@example.test',milestone:'2_week',reminder_sequence:'initial',due_date:'2026-09-28',notify_date:'2026-09-21'}],error:null};
+        if(name==='people_hub_route_recipient')return {data:args.p_recipient,error:null};
         if(name==='claim_due_employee_check_in_review_notifications')return {data:[],error:null};
         return {data:false,error:scenario==='retry-write'?{message:'offline'}:null};
       }};
